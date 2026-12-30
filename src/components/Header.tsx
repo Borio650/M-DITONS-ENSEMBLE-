@@ -1,14 +1,11 @@
-import { Bookmark, ShieldCheck, UserCircle2 } from 'lucide-react';
-import type { User } from 'firebase/auth';
+import { Bookmark, ShieldCheck } from 'lucide-react';
 import type { AppView } from '../types/meditation';
 
 interface HeaderProps {
   activeView: AppView;
   savedCount: number;
-  user: User | null;
   isAdmin: boolean;
   onNavigate: (view: AppView) => void;
-  onOpenAuth: () => void;
 }
 
 const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
@@ -22,10 +19,8 @@ const NAV_ITEMS: Array<{ id: AppView; label: string }> = [
 export function Header({
   activeView,
   savedCount,
-  user,
   isAdmin,
   onNavigate,
-  onOpenAuth,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-white/[0.06] bg-[#0a0d0e]/85 backdrop-blur-xl md:h-16">
@@ -113,26 +108,6 @@ export function Header({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={onOpenAuth}
-            aria-label={user ? 'Ouvrir mon compte Google' : 'Connexion Google'}
-            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/[0.12] bg-[#14191c] px-2.5 text-xs font-medium text-white/90 transition hover:border-white/25 hover:bg-white/[0.08] whitespace-nowrap shrink-0 cursor-pointer sm:h-9 sm:px-3"
-          >
-            {user?.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Profil'}
-                className="h-5 w-5 rounded-full object-cover"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <UserCircle2 className="h-4 w-4 shrink-0 text-white/80" />
-            )}
-            <span className="hidden md:inline">
-              {user ? (user.displayName?.split(' ')[0] || 'Compte') : 'Connexion'}
-            </span>
-          </button>
         </div>
       </div>
     </header>
