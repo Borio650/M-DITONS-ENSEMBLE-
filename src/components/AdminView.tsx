@@ -1,20 +1,36 @@
 import {
+  CalendarCheck,
   CalendarPlus,
+  Check,
+  CheckCircle2,
+  Copy,
   Eye,
+  EyeOff,
   FilePenLine,
   Globe,
   Lock,
+  LogOut,
+  Mail,
   Megaphone,
   Plus,
+  RefreshCw,
   RotateCcw,
   Save,
+  Settings,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { PALETTE_STYLES, SECTION_LABELS, THEME_LABELS } from '../data/meditations2027';
-import { BLUEPRINT_LIMITS } from '../lib/validation';
+import {
+  emailPasswordSignIn,
+  emailPasswordSignUp,
+  formatFirebaseAuthError,
+  resendVerificationEmail,
+  sendPasswordReset,
+} from '../lib/firebase';
+import { ADMIN_EMAIL, BLUEPRINT_LIMITS } from '../lib/validation';
 import {
   createAdminNote,
   deleteAdminNote,
@@ -27,6 +43,7 @@ import type {
   AdminDraft,
   AdminNote,
   AdminNoteCategory,
+  CalendarSyncState,
   ColorPaletteKey,
   EmblemKind,
   MeditationEntry,
@@ -34,7 +51,12 @@ import type {
   PublishedMeditationOverride,
   ThemeId,
 } from '../types/meditation';
-import { CalendarAuthError, pushMultipleVerseEvents } from '../utils/googleCalendar';
+import {
+  CalendarAuthError,
+  createDailyRecurringSeries,
+  deleteCalendarEvent,
+  pushMultipleVerseEvents,
+} from '../utils/googleCalendar';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GoogleSignInButton } from './AuthModal';
 
@@ -47,15 +69,27 @@ interface AdminViewProps {
   publicSettings: PublicSettings;
   adminNotes: AdminNote[];
   accessToken: string | null;
+  googleAuthError?: string | null;
+  calendarSync: CalendarSyncState | null;
   defaultReminderTime: string;
   initialDate?: string;
+  initialTab?: AdminTab;
   onRefreshAdminData: () => Promise<void>;
   onRefreshPublicData: () => Promise<void>;
   onPreviewPublic: () => void;
   onRequestGoogleAuth: (forceConsent?: boolean) => Promise<string | null>;
+  onCalendarSyncUpdate: (next: {
+    recurringEventId?: string;
+    reminderTime: string;
+    pushedIncrement?: number;
+  }) => Promise<void>;
+  onRefreshAuth: () => Promise<void>;
+  onSignOut: () => Promise<void>;
 }
 
-type AdminTab = 'editor' | 'announcement' | 'notes_agenda';
+type AdminAuthMode = 'login' | 'signup' | 'reset';
+
+export type AdminTab = 'editor' | 'announcement' | 'notes_agenda' | 'settings';
 
 const THEMES = Object.keys(THEME_LABELS) as ThemeId[];
 const PALETTES = Object.keys(PALETTE_STYLES) as ColorPaletteKey[];
@@ -89,21 +123,38 @@ export function AdminView({
   publicSettings,
   adminNotes,
   accessToken,
+  googleAuthError,
+  calendarSync,
   defaultReminderTime,
   initialDate,
+  initialTab,
   onRefreshAdminData,
   onRefreshPublicData,
   onPreviewPublic,
   onRequestGoogleAuth,
+  onCalendarSyncUpdate,
+  onRefreshAuth,
+  onSignOut,
 }: AdminViewProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('editor');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab || 'editor');
   const [selectedDate, setSelectedDate] = useState(initialDate || baseEntries[0]?.date || '2027-01-01');
   const [monthFilter, setMonthFilter] = useState<number>(() => {
     const match = initialDate ? baseEntries.find((e) => e.date === initialDate) : undefined;
     return match ? match.month : 1;
   });
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<'settings' | 'admin' | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Email/password auth gate state (password stays strictly in memory)
+  const [authMode, setAuthMode] = useState<AdminAuthMode>('login');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authPasswordConfirm, setAuthPasswordConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   // Editor form state
   const [title, setTitle] = useState('');
@@ -176,7 +227,404 @@ export function AdminView({
     setInternalNote(draft?.internalNote ?? '');
   }, [currentBase, drafts, publishedOverrides]);
 
-  if (!user || !isAdmin) {
+  const switchAuthMode = (nextMode: AdminAuthMode) => {
+    setAuthMode(nextMode);
+    setAuthError(null);
+    setAuthNotice(null);
+    setAuthPassword('');
+    setAuthPasswordConfirm('');
+  };
+
+  const handleAuthSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+
+    const trimmedEmail = authEmail.trim();
+    if (!trimmedEmail || !trimmedEmail.includes('@')) {
+      setAuthError('Veuillez saisir une adresse e-mail valide.');
+      return;
+    }
+
+    if (authMode === 'reset') {
+      setAuthBusy(true);
+      try {
+        await sendPasswordReset(trimmedEmail);
+        setAuthNotice(
+          `Si un compte correspond à ${trimmedEmail}, un e-mail de réinitialisation vient d’être envoyé. Vérifiez votre boîte de réception (et vos spams).`,
+        );
+      } catch (err) {
+        setAuthError(formatFirebaseAuthError(err));
+      } finally {
+        setAuthBusy(false);
+      }
+      return;
+    }
+
+    if (authMode === 'signup') {
+      if (authPassword.length < 8) {
+        setAuthError('Votre mot de passe doit contenir au moins 8 caractères.');
+        return;
+      }
+      if (authPassword !== authPasswordConfirm) {
+        setAuthError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+      setAuthBusy(true);
+      try {
+        await emailPasswordSignUp(trimmedEmail, authPassword);
+        setAuthPassword('');
+        setAuthPasswordConfirm('');
+        await onRefreshAuth();
+        setAuthNotice(
+          'Compte créé. Un e-mail de vérification vient d’être envoyé pour activer votre accès administrateur.',
+        );
+      } catch (err) {
+        setAuthError(formatFirebaseAuthError(err));
+      } finally {
+        setAuthBusy(false);
+      }
+      return;
+    }
+
+    if (!authPassword) {
+      setAuthError('Veuillez saisir votre mot de passe.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      await emailPasswordSignIn(trimmedEmail, authPassword);
+      setAuthPassword('');
+      await onRefreshAuth();
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!user) return;
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await resendVerificationEmail(user);
+      setAuthNotice(
+        `Un nouvel e-mail de vérification a été envoyé à ${user.email}. Pensez à vérifier vos courriers indésirables.`,
+      );
+    } catch (err) {
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await onRefreshAuth();
+      setAuthNotice(
+        'Vérification actualisée. Si votre lien n’a pas encore été confirmé, cliquez d’abord sur le lien reçu par e-mail.',
+      );
+    } catch {
+      setAuthError('Impossible d’actualiser le statut pour le moment. Réessayez dans un instant.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOutClick = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    setAuthNotice(null);
+    try {
+      await onSignOut();
+      setAuthPassword('');
+      setAuthPasswordConfirm('');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  // State 1: Signed out — Email + Password form (with account creation, password reset & optional Google fallback)
+  if (!user) {
+    return (
+      <section className="mx-auto max-w-lg px-4 py-12 sm:px-6 sm:py-16">
+        <div className="rounded-3xl border border-white/[0.1] bg-[#111618] p-7 sm:p-9">
+          <div className="text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-emerald-400/25 bg-emerald-500/10 text-emerald-300">
+              <Lock className="h-5 w-5" />
+            </div>
+            <h1 className="font-display mt-4 text-3xl font-extrabold text-white sm:text-4xl">
+              Espace administrateur
+            </h1>
+            <p className="mt-2 text-sm leading-relaxed text-white/65">
+              {authMode === 'login' &&
+                'Connectez-vous avec votre adresse e-mail et votre mot de passe administrateur.'}
+              {authMode === 'signup' &&
+                'Créez votre mot de passe administrateur sécurisé. Un lien de vérification sera envoyé à votre adresse.'}
+              {authMode === 'reset' &&
+                'Saisissez votre adresse e-mail pour recevoir un lien sécurisé de réinitialisation de mot de passe.'}
+            </p>
+          </div>
+
+          <div className="mt-6 grid grid-cols-2 rounded-2xl border border-white/[0.08] bg-black/25 p-1">
+            <button
+              type="button"
+              onClick={() => switchAuthMode('login')}
+              className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition cursor-pointer ${
+                authMode === 'login'
+                  ? 'bg-white text-[#0a0d0e]'
+                  : 'text-white/65 hover:text-white'
+              }`}
+            >
+              Se connecter
+            </button>
+            <button
+              type="button"
+              onClick={() => switchAuthMode('signup')}
+              className={`min-h-[40px] rounded-xl px-3 text-xs font-semibold transition cursor-pointer ${
+                authMode === 'signup'
+                  ? 'bg-white text-[#0a0d0e]'
+                  : 'text-white/65 hover:text-white'
+              }`}
+            >
+              Créer le compte
+            </button>
+          </div>
+
+          <form onSubmit={(e) => void handleAuthSubmit(e)} className="mt-5 space-y-4">
+            <div>
+              <label
+                htmlFor="admin-auth-email"
+                className="block text-xs font-medium text-white/75"
+              >
+                Adresse e-mail
+              </label>
+              <input
+                id="admin-auth-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder={ADMIN_EMAIL}
+                className="mt-1.5 w-full rounded-xl border border-white/[0.12] bg-[#0a0d0e] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-emerald-400/60 focus:outline-none"
+              />
+            </div>
+
+            {authMode !== 'reset' && (
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="admin-auth-password"
+                    className="block text-xs font-medium text-white/75"
+                  >
+                    Mot de passe
+                  </label>
+                  {authMode === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => switchAuthMode('reset')}
+                      className="text-xs font-medium text-emerald-300 transition hover:text-emerald-200 cursor-pointer"
+                    >
+                      Mot de passe oublié ?
+                    </button>
+                  )}
+                </div>
+                <div className="relative mt-1.5">
+                  <input
+                    id="admin-auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                    required
+                    minLength={authMode === 'signup' ? 8 : undefined}
+                    value={authPassword}
+                    onChange={(e) => setAuthPassword(e.target.value)}
+                    placeholder={authMode === 'signup' ? 'Au moins 8 caractères' : 'Votre mot de passe'}
+                    className="w-full rounded-xl border border-white/[0.12] bg-[#0a0d0e] py-3 pl-4 pr-11 text-sm text-white placeholder:text-white/30 focus:border-emerald-400/60 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={
+                      showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+                    }
+                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-white/55 transition hover:text-white cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {authMode === 'signup' && (
+              <div>
+                <label
+                  htmlFor="admin-auth-password-confirm"
+                  className="block text-xs font-medium text-white/75"
+                >
+                  Confirmer le mot de passe
+                </label>
+                <input
+                  id="admin-auth-password-confirm"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={authPasswordConfirm}
+                  onChange={(e) => setAuthPasswordConfirm(e.target.value)}
+                  placeholder="Répétez le mot de passe"
+                  className="mt-1.5 w-full rounded-xl border border-white/[0.12] bg-[#0a0d0e] px-4 py-3 text-sm text-white placeholder:text-white/30 focus:border-emerald-400/60 focus:outline-none"
+                />
+              </div>
+            )}
+
+            {authError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-xs leading-relaxed text-rose-200"
+              >
+                {authError}
+              </div>
+            )}
+
+            {authNotice && (
+              <div
+                role="status"
+                className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-xs leading-relaxed text-emerald-200"
+              >
+                {authNotice}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authBusy}
+              className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-[#0a0d0e] transition hover:bg-emerald-300 disabled:opacity-60 cursor-pointer"
+            >
+              <span>
+                {authBusy
+                  ? 'Chargement…'
+                  : authMode === 'login'
+                    ? 'Se connecter à l’espace admin'
+                    : authMode === 'signup'
+                      ? 'Créer le compte administrateur'
+                      : 'Envoyer le lien de réinitialisation'}
+              </span>
+            </button>
+
+            {authMode === 'reset' && (
+              <button
+                type="button"
+                onClick={() => switchAuthMode('login')}
+                className="w-full text-center text-xs font-medium text-white/60 transition hover:text-white cursor-pointer"
+              >
+                Retour à la connexion
+              </button>
+            )}
+          </form>
+
+          <div className="my-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-white/[0.08]" />
+            <span className="text-[11px] font-medium text-white/40">ou (optionnel)</span>
+            <div className="h-px flex-1 bg-white/[0.08]" />
+          </div>
+
+          <GoogleSignInButton
+            label="Continuer avec Google"
+            disabled={authBusy}
+            onClick={() => void onRequestGoogleAuth(false)}
+          />
+
+          <div className="mt-5 text-center">
+            <button
+              type="button"
+              onClick={onPreviewPublic}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-5 py-2 text-sm font-medium text-white/85 transition hover:bg-white/[0.1] hover:text-white cursor-pointer"
+            >
+              <Eye className="h-4 w-4" />
+              <span>Retourner à la vue publique</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // State 2: Signed in via Email/Password, pending email verification
+  if (!user.emailVerified) {
+    return (
+      <section className="mx-auto max-w-xl px-4 py-16 text-center sm:px-6">
+        <div className="rounded-3xl border border-amber-400/25 bg-[#111618] p-8 sm:p-10">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-amber-400/25 bg-amber-500/10 text-amber-300">
+            <Mail className="h-5 w-5" />
+          </div>
+          <h1 className="font-display mt-4 text-3xl font-extrabold text-white sm:text-4xl">
+            Vérifiez votre adresse e-mail
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-white/70">
+            Pour protéger l’espace administrateur, cliquez sur le lien de confirmation envoyé à{' '}
+            <span className="font-semibold text-white">{user.email}</span> (pensez à regarder dans vos spams).
+          </p>
+
+          {authError && (
+            <div
+              role="alert"
+              className="mt-5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-3 text-left text-xs leading-relaxed text-rose-200"
+            >
+              {authError}
+            </div>
+          )}
+
+          {authNotice && (
+            <div
+              role="status"
+              className="mt-5 rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-3 text-left text-xs leading-relaxed text-emerald-200"
+            >
+              {authNotice}
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-col items-center gap-3">
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleCheckVerification()}
+              className="inline-flex min-h-[46px] w-full max-w-sm items-center justify-center gap-2 rounded-full bg-emerald-400 px-5 py-2.5 text-sm font-semibold text-[#0a0d0e] transition hover:bg-emerald-300 disabled:opacity-60 cursor-pointer"
+            >
+              <CheckCircle2 className="h-4 w-4" />
+              <span>{authBusy ? 'Actualisation…' : 'J’ai vérifié mon e-mail'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleResendVerification()}
+              className="inline-flex min-h-[42px] w-full max-w-sm items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2 text-sm font-medium text-white transition hover:bg-white/[0.12] disabled:opacity-60 cursor-pointer"
+            >
+              <RefreshCw className="h-4 w-4" />
+              <span>Renvoyer l’e-mail de vérification</span>
+            </button>
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleSignOutClick()}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full px-5 py-2 text-sm font-medium text-white/60 transition hover:text-white cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Se déconnecter</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // State 3: Signed in and verified, but NOT authorized as admin
+  if (!isAdmin) {
     return (
       <section className="mx-auto max-w-2xl px-4 py-16 text-center sm:px-6">
         <div className="rounded-3xl border border-white/[0.1] bg-[#111618] p-8 sm:p-10">
@@ -187,20 +635,18 @@ export function AdminView({
             Espace administrateur réservé
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-white/65">
-            {!user
-              ? 'Connectez-vous avec votre compte Google administrateur vérifié pour accéder à votre espace privé de gestion et publier les méditations.'
-              : 'Ce compte Google n’est pas autorisé à accéder à l’espace administrateur. Cette zone est strictement réservée au compte administrateur vérifié.'}
+            Le compte <span className="font-medium text-white">{user.email}</span> n’est pas autorisé à accéder à l’espace administrateur. Cette zone est strictement réservée au compte administrateur vérifié.
           </p>
-          <div className="mt-6 flex flex-col items-center justify-center gap-3">
-            {!user && (
-              <div className="w-full max-w-xs">
-                <GoogleSignInButton
-                  label="Se connecter avec Google (Admin)"
-                  disabled={busy}
-                  onClick={() => void onRequestGoogleAuth(false)}
-                />
-              </div>
-            )}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={authBusy}
+              onClick={() => void handleSignOutClick()}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#0a0d0e] transition hover:bg-white/90 cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Se déconnecter</span>
+            </button>
             <button
               type="button"
               onClick={onPreviewPublic}
@@ -410,14 +856,25 @@ export function AdminView({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onPreviewPublic}
-          className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-white/20 bg-white text-sm font-semibold text-[#0a0d0e] px-5 py-2.5 transition hover:bg-white/90 whitespace-nowrap cursor-pointer"
-        >
-          <Eye className="h-4 w-4" />
-          <span>Voir la vue publique</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onPreviewPublic}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-white/20 bg-white text-sm font-semibold text-[#0a0d0e] px-5 py-2.5 transition hover:bg-white/90 whitespace-nowrap cursor-pointer"
+          >
+            <Eye className="h-4 w-4" />
+            <span>Voir la vue publique</span>
+          </button>
+          <button
+            type="button"
+            disabled={authBusy}
+            onClick={() => void handleSignOutClick()}
+            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-2.5 text-sm font-medium text-white/85 transition hover:bg-white/[0.12] hover:text-white whitespace-nowrap cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Déconnexion</span>
+          </button>
+        </div>
       </div>
 
       {/* Summary metrics */}
@@ -452,6 +909,7 @@ export function AdminView({
             { id: 'editor', label: 'Éditeur & publication', icon: FilePenLine },
             { id: 'announcement', label: 'Annonce publique', icon: Megaphone },
             { id: 'notes_agenda', label: 'Notes privées & Google Agenda', icon: CalendarPlus },
+            { id: 'settings', label: 'Paramètres', icon: Settings },
           ] as const
         ).map(({ id, label, icon: Icon }) => (
           <button
@@ -1081,6 +1539,342 @@ export function AdminView({
           </div>
         </div>
       )}
+
+      {/* TAB 4: Admin Platform Settings & Mandatory Google Agenda Activation */}
+      {activeTab === 'settings' && (() => {
+        const isCalendarAuthorized = Boolean(accessToken);
+        const isSeriesActive = Boolean(calendarSync?.recurringEventId);
+        const switchChecked = isCalendarAuthorized && isSeriesActive;
+        const formattedDefaultTime = `${Number((settingsReminderTime || '07:00').split(':')[0])}h${(settingsReminderTime || '07:00').split(':')[1] || '00'}`;
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const settingsUrl = `${origin}/?view=parametres`;
+        const adminUrl = `${origin}/?view=admin`;
+
+        const handleCopyLink = async (key: 'settings' | 'admin', value: string) => {
+          try {
+            await navigator.clipboard.writeText(value);
+            setCopiedKey(key);
+            setFeedback('Lien copié dans le presse-papiers.');
+            window.setTimeout(() => setCopiedKey(null), 2000);
+          } catch {
+            setFeedback(`Copiez ce lien manuellement : ${value}`);
+          }
+        };
+
+        const openAdminScheduleDialog = (tokenToUse?: string | null) => {
+          setConfirmState({
+            title: `Activer Google Agenda à ${formattedDefaultTime} ?`,
+            description: `Un rendez-vous quotidien récurrent sera ajouté dans votre Google Agenda principal pour les 365 jours à partir du ${currentBase?.displayDate || '1er janvier 2027'} à ${formattedDefaultTime}.`,
+            confirmLabel: 'Activer dans Google Agenda',
+            action: async () => {
+              setBusy(true);
+              setFeedback(null);
+              try {
+                const token = tokenToUse || accessToken || (await onRequestGoogleAuth(true));
+                if (!token) {
+                  setFeedback(
+                    'Autorisation Google Agenda requise pour activer les notifications quotidiennes.',
+                  );
+                  return;
+                }
+                const appUrl = typeof window !== 'undefined' ? window.location.origin : undefined;
+                const created = await createDailyRecurringSeries(
+                  token,
+                  currentBase?.date || '2027-01-01',
+                  settingsReminderTime || '07:00',
+                  appUrl,
+                );
+                await onCalendarSyncUpdate({
+                  recurringEventId: created.id,
+                  reminderTime: settingsReminderTime || '07:00',
+                });
+                setFeedback(
+                  `Rappel quotidien Google Agenda activé à ${formattedDefaultTime} sur votre compte administrateur.`,
+                );
+              } catch (err) {
+                setFeedback(
+                  err instanceof CalendarAuthError
+                    ? err.message
+                    : err instanceof Error
+                      ? err.message
+                      : 'Erreur lors de l’activation Google Agenda.',
+                );
+              } finally {
+                setBusy(false);
+                setConfirmState(null);
+              }
+            },
+          });
+        };
+
+        const openAdminRemoveDialog = () => {
+          if (!calendarSync?.recurringEventId) return;
+          setConfirmState({
+            title: 'Désactiver le rappel quotidien Google Agenda ?',
+            description:
+              'La série récurrente sera retirée de votre Google Agenda principal.',
+            confirmLabel: 'Retirer de Google Agenda',
+            destructive: true,
+            action: async () => {
+              setBusy(true);
+              setFeedback(null);
+              try {
+                const token = accessToken || (await onRequestGoogleAuth(true));
+                if (!token) {
+                  setFeedback('Autorisation Google Agenda annulée.');
+                  return;
+                }
+                await deleteCalendarEvent(token, calendarSync.recurringEventId);
+                await onCalendarSyncUpdate({
+                  recurringEventId: '',
+                  reminderTime: settingsReminderTime || '07:00',
+                });
+                setFeedback('Rappel récurrent Google Agenda retiré.');
+              } catch (err) {
+                setFeedback(
+                  err instanceof CalendarAuthError
+                    ? err.message
+                    : err instanceof Error
+                      ? err.message
+                      : 'Impossible de retirer l’événement.',
+                );
+              } finally {
+                setBusy(false);
+                setConfirmState(null);
+              }
+            },
+          });
+        };
+
+        const handleAdminToggleCalendar = async () => {
+          setFeedback(null);
+          if (switchChecked) {
+            openAdminRemoveDialog();
+            return;
+          }
+          if (!accessToken) {
+            setBusy(true);
+            try {
+              const token = await onRequestGoogleAuth(true);
+              if (!token) {
+                setFeedback(
+                  googleAuthError ||
+                    'Autorisation Google Agenda requise pour activer les notifications quotidiennes des versets.',
+                );
+                return;
+              }
+              openAdminScheduleDialog(token);
+            } finally {
+              setBusy(false);
+            }
+            return;
+          }
+          openAdminScheduleDialog(accessToken);
+        };
+
+        return (
+          <div className="mt-6 grid gap-6 lg:grid-cols-2">
+            {/* Global platform settings for reminders */}
+            <div className="rounded-3xl border border-white/[0.09] bg-[#101517] p-6 sm:p-7">
+              <h2 className="font-display text-3xl font-extrabold text-white">
+                Paramètres des notifications utilisateurs
+              </h2>
+              <p className="mt-1.5 text-sm leading-relaxed text-white/65">
+                Définissez l’heure de rappel recommandée par défaut pour toute la communauté. Dans l’espace Paramètres, chaque utilisateur doit autoriser Google Agenda pour activer ses notifications quotidiennes des versets.
+              </p>
+
+              <div className="mt-5 space-y-4">
+                <div>
+                  <label htmlFor="admin-settings-time" className="text-xs font-semibold text-white/75">
+                    Heure de rappel par défaut (tous les utilisateurs)
+                  </label>
+                  <input
+                    id="admin-settings-time"
+                    type="time"
+                    value={settingsReminderTime}
+                    onChange={(e) => setSettingsReminderTime(e.target.value || '07:00')}
+                    className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm font-semibold text-white tabular-nums focus:border-emerald-400 focus:outline-none sm:max-w-[180px]"
+                  />
+                </div>
+
+                <div className="rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.06] p-4">
+                  <p className="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+                    <CalendarCheck className="h-4 w-4 shrink-0" />
+                    <span>Autorisation Google Agenda obligatoire à l’activation</span>
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-white/65">
+                    Dès qu’un utilisateur active l’interrupteur de notification dans son espace Paramètres, la plateforme lui demande automatiquement d’autoriser la connexion Google Agenda avant de programmer les versets du jour.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={handleSavePublicSettings}
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-emerald-400 px-5 py-2 text-sm font-semibold text-[#0a0d0e] transition hover:bg-emerald-300 cursor-pointer disabled:opacity-50"
+                >
+                  <Globe className="h-4 w-4" />
+                  <span>Enregistrer l’heure par défaut</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Admin's own Google Agenda activation */}
+            <div className="rounded-3xl border border-emerald-400/25 bg-[#0e1514] p-6 sm:p-7">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="font-display text-3xl font-extrabold text-white">
+                    Mon Google Agenda
+                  </h2>
+                  <p className="mt-1.5 text-sm leading-relaxed text-white/65">
+                    Activez aussi les notifications quotidiennes à {formattedDefaultTime} sur votre propre agenda Google.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={switchChecked}
+                  aria-label="Activer Google Agenda pour le compte administrateur"
+                  disabled={busy}
+                  onClick={() => void handleAdminToggleCalendar()}
+                  className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border transition cursor-pointer disabled:opacity-50 ${
+                    switchChecked
+                      ? 'border-emerald-300 bg-emerald-400'
+                      : 'border-white/20 bg-white/10'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${
+                      switchChecked ? 'translate-x-7 bg-[#0a0d0e]' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              <p className="mt-4 text-xs text-white/60">
+                Statut :{' '}
+                {switchChecked ? (
+                  <span className="font-semibold text-emerald-300">
+                    Actif chaque jour à {calendarSync?.reminderTime.replace(':', 'h')}
+                  </span>
+                ) : isCalendarAuthorized ? (
+                  <span className="font-semibold text-amber-200">
+                    Autorisé — prêt à programmer
+                  </span>
+                ) : (
+                  <span className="font-semibold text-white/80">
+                    Autorisation Google Agenda requise
+                  </span>
+                )}
+              </p>
+
+              {googleAuthError && (
+                <p
+                  role="alert"
+                  className="mt-3 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+                >
+                  {googleAuthError}
+                </p>
+              )}
+
+              <div className="mt-5">
+                {!isCalendarAuthorized ? (
+                  <GoogleSignInButton
+                    label="Autoriser Google Agenda"
+                    disabled={busy}
+                    onClick={() => void handleAdminToggleCalendar()}
+                  />
+                ) : isSeriesActive ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={openAdminRemoveDialog}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-rose-400/35 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20 cursor-pointer disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Désactiver la série Google Agenda</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => openAdminScheduleDialog(accessToken)}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-emerald-400 px-5 py-2 text-xs font-semibold text-[#0a0d0e] transition hover:bg-emerald-300 cursor-pointer disabled:opacity-50"
+                  >
+                    <CalendarCheck className="h-4 w-4" />
+                    <span>Programmer toute l’année à {formattedDefaultTime}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Direct links & account summary */}
+            <div className="rounded-3xl border border-white/[0.09] bg-[#101517] p-6 sm:p-7 lg:col-span-2">
+              <h2 className="font-display text-2xl font-extrabold text-white">
+                Liens directs & compte administrateur
+              </h2>
+              <p className="mt-1 text-xs text-white/60">
+                Partagez le lien Paramètres aux utilisateurs pour qu’ils activent leurs notifications Google Agenda.
+              </p>
+
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0b0f11] px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white/55">Paramètres utilisateurs</p>
+                    <p className="truncate text-xs text-white/90">{settingsUrl}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLink('settings', settingsUrl)}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white transition hover:bg-white/[0.12] cursor-pointer"
+                  >
+                    {copiedKey === 'settings' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedKey === 'settings' ? 'Copié' : 'Copier'}</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.08] bg-[#0b0f11] px-4 py-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-white/55">Accès administrateur</p>
+                    <p className="truncate text-xs text-white/90">{adminUrl}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyLink('admin', adminUrl)}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-medium text-white transition hover:bg-white/[0.12] cursor-pointer"
+                  >
+                    {copiedKey === 'admin' ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-300" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>{copiedKey === 'admin' ? 'Copié' : 'Copier'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4">
+                <p className="text-xs text-white/60">
+                  Compte connecté : <span className="font-semibold text-white">{user.email}</span> (vérifié)
+                </p>
+                <button
+                  type="button"
+                  disabled={authBusy}
+                  onClick={() => void handleSignOutClick()}
+                  className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-4 py-1.5 text-xs font-medium text-white/85 transition hover:bg-white/[0.12] cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Se déconnecter</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {confirmState && (
         <ConfirmDialog

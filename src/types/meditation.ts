@@ -95,6 +95,7 @@ export type AppView =
   | 'themes'
   | 'journal'
   | 'liste'
+  | 'parametres'
   | 'admin';
 
 export interface PublishedMeditationOverride {

@@ -1,4 +1,4 @@
-import { Bookmark, ShieldCheck } from 'lucide-react';
+import { Bookmark, Settings, ShieldCheck } from 'lucide-react';
 import type { AppView } from '../types/meditation';
 
 interface HeaderProps {
@@ -106,6 +106,21 @@ export function Header({
                 {savedCount}
               </span>
             )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('parametres')}
+            aria-label="Paramètres"
+            title="Paramètres et notifications Google Agenda"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm ${
+              activeView === 'parametres'
+                ? 'border-emerald-300 bg-emerald-400 text-[#0a0d0e] font-semibold'
+                : 'border-white/[0.12] bg-[#14191c] text-white/90 hover:border-white/25 hover:bg-white/[0.08]'
+            }`}
+          >
+            <Settings className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+            <span className="hidden sm:inline">Paramètres</span>
           </button>
 
         </div>

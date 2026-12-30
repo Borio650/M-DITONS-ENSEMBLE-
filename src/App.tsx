@@ -6,9 +6,12 @@ import {
   THEME_LABELS,
 } from './data/meditations2027';
 import {
+  formatGoogleAuthError,
   getAccessToken,
   googleSignIn,
   initAuth,
+  logout,
+  refreshAuthUser,
   testConnection,
 } from './lib/firebase';
 import {
@@ -46,7 +49,7 @@ import {
   showMeditationNotification,
 } from './utils/notifications';
 import { loadUserState, saveUserState } from './utils/storage';
-import { AdminView } from './components/AdminView';
+import { AdminView, type AdminTab } from './components/AdminView';
 import { CalendarView } from './components/CalendarView';
 import { CatalogueView } from './components/CatalogueView';
 import { Header } from './components/Header';
@@ -58,6 +61,7 @@ import { MobileBottomNav } from './components/MobileBottomNav';
 import { NotificationModal } from './components/NotificationModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { SavedListView } from './components/SavedListView';
+import { SettingsView } from './components/SettingsView';
 import { ThemesView } from './components/ThemesView';
 
 const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -72,13 +76,18 @@ export default function App() {
   const [activeView, setActiveView] = useState<AppView>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('view') === 'admin' || window.location.pathname === '/admin') {
+      const viewParam = params.get('view');
+      if (viewParam === 'admin' || window.location.pathname === '/admin') {
         return 'admin';
+      }
+      if (viewParam === 'parametres' || window.location.pathname === '/parametres') {
+        return 'parametres';
       }
     }
     return 'home';
   });
   const [adminFocusDate, setAdminFocusDate] = useState<string | undefined>(undefined);
+  const [adminInitialTab, setAdminInitialTab] = useState<AdminTab>('editor');
   const [catalogueInitialSection, setCatalogueInitialSection] = useState<SectionId | 'all'>('all');
   const [featuredDate, setFeaturedDate] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -93,6 +102,7 @@ export default function App() {
   // Auth & RBAC state
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [googleAuthError, setGoogleAuthError] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
 
   // Public published data (visible to ALL users)
@@ -356,6 +366,7 @@ export default function App() {
   );
 
   const handleGoogleSignIn = useCallback(async (forceConsent = false): Promise<string | null> => {
+    setGoogleAuthError(null);
     try {
       const result = await googleSignIn({ forceConsent });
       setUser(result.user);
@@ -376,9 +387,47 @@ export default function App() {
       }
       return result.accessToken;
     } catch (err) {
+      setGoogleAuthError(formatGoogleAuthError(err));
       console.error('Google Sign-In failed:', err);
       return null;
     }
+  }, []);
+
+  const handleRefreshAuth = useCallback(async () => {
+    const refreshed = await refreshAuthUser();
+    setUser(refreshed);
+    if (!refreshed) {
+      setIsAdmin(false);
+      setAdminDrafts({});
+      setAdminNotes([]);
+      return;
+    }
+    const adminFlag = await checkIsAdmin(refreshed);
+    setIsAdmin(adminFlag);
+    if (adminFlag) {
+      try {
+        const [drafts, notes] = await Promise.all([
+          fetchAdminDrafts(),
+          fetchAdminNotes(refreshed.uid),
+        ]);
+        setAdminDrafts(drafts);
+        setAdminNotes(notes);
+      } catch (err) {
+        console.warn('Admin data load skipped:', err);
+      }
+    }
+  }, []);
+
+  const handleSignOut = useCallback(async () => {
+    await logout();
+    setUser(null);
+    setAccessToken(null);
+    setGoogleAuthError(null);
+    setIsAdmin(false);
+    setAdminDrafts({});
+    setAdminNotes([]);
+    setCalendarSync(null);
+    cloudHydratedRef.current = false;
   }, []);
 
   const handleCalendarSyncUpdate = useCallback(
@@ -432,18 +481,37 @@ export default function App() {
 
   const handleNavigate = useCallback((view: AppView) => {
     setActiveView(view);
+    if (view !== 'admin') {
+      setAdminInitialTab('editor');
+    }
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
       if (view === 'admin') {
         url.searchParams.set('view', 'admin');
+      } else if (view === 'parametres') {
+        url.searchParams.set('view', 'parametres');
+        if (url.pathname === '/admin') url.pathname = '/';
       } else {
         url.searchParams.delete('view');
-        if (url.pathname === '/admin') url.pathname = '/';
+        if (url.pathname === '/admin' || url.pathname === '/parametres') {
+          url.pathname = '/';
+        }
       }
       window.history.replaceState({}, '', url.toString());
     }
     if (view !== 'catalogue') {
       setCatalogueInitialSection('all');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const handleOpenAdminSettings = useCallback(() => {
+    setAdminInitialTab('settings');
+    setActiveView('admin');
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', 'admin');
+      window.history.replaceState({}, '', url.toString());
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -680,9 +748,29 @@ export default function App() {
           />
         )}
 
+        {activeView === 'parametres' && (
+          <SettingsView
+            settings={userState.notifications}
+            publicSettings={publicSettings}
+            permission={notifPermission}
+            featuredEntry={featuredEntry}
+            user={user}
+            isAdmin={isAdmin}
+            accessToken={accessToken}
+            googleAuthError={googleAuthError}
+            calendarSync={calendarSync}
+            onUpdateSettings={handleUpdateNotifications}
+            onPermissionChange={setNotifPermission}
+            onRequestGoogleAuth={handleGoogleSignIn}
+            onCalendarSyncUpdate={handleCalendarSyncUpdate}
+            onOpenAdminSettings={handleOpenAdminSettings}
+            onSignOut={handleSignOut}
+          />
+        )}
+
         {activeView === 'admin' && (
           <AdminView
-            key={adminFocusDate || 'default'}
+            key={`${adminFocusDate || 'default'}-${adminInitialTab}`}
             user={user}
             isAdmin={isAdmin}
             baseEntries={MEDITATIONS_2027}
@@ -691,12 +779,18 @@ export default function App() {
             publicSettings={publicSettings}
             adminNotes={adminNotes}
             accessToken={accessToken}
+            googleAuthError={googleAuthError}
+            calendarSync={calendarSync}
             defaultReminderTime={userState.notifications.time}
             initialDate={adminFocusDate}
+            initialTab={adminInitialTab}
             onRefreshAdminData={refreshAdminData}
             onRefreshPublicData={refreshPublicData}
             onPreviewPublic={() => handleNavigate('home')}
             onRequestGoogleAuth={handleGoogleSignIn}
+            onCalendarSyncUpdate={handleCalendarSyncUpdate}
+            onRefreshAuth={handleRefreshAuth}
+            onSignOut={handleSignOut}
           />
         )}
       </main>
