@@ -20,7 +20,7 @@ export const BLUEPRINT_LIMITS = {
 export const DATE_2027_REGEX = /^2027-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/;
 export const OPTIONAL_DATE_2027_REGEX = /^(|2027-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))$/;
 export const TIME_HHMM_REGEX = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
-export const ADMIN_EMAIL = 'dalougouboris650@gmail.com';
+export const ADMIN_EMAIL = 'eddydalougou6@gmail.com';
 
 export function clampString(value: string, maxLength: number): string {
   return value.trim().slice(0, maxLength);
