@@ -69,7 +69,15 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
 
 export default function App() {
   const [userState, setUserState] = useState<UserState>(() => loadUserState());
-  const [activeView, setActiveView] = useState<AppView>('home');
+  const [activeView, setActiveView] = useState<AppView>(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('view') === 'admin' || window.location.pathname === '/admin') {
+        return 'admin';
+      }
+    }
+    return 'home';
+  });
   const [adminFocusDate, setAdminFocusDate] = useState<string | undefined>(undefined);
   const [catalogueInitialSection, setCatalogueInitialSection] = useState<SectionId | 'all'>('all');
   const [featuredDate, setFeaturedDate] = useState<string>(() => {
@@ -157,7 +165,6 @@ export default function App() {
         setAdminNotes([]);
         setCalendarSync(null);
         cloudHydratedRef.current = false;
-        setActiveView((prev) => (prev === 'admin' ? 'home' : prev));
         return;
       }
 
@@ -166,7 +173,6 @@ export default function App() {
       if (!adminFlag) {
         setAdminDrafts({});
         setAdminNotes([]);
-        setActiveView((prev) => (prev === 'admin' ? 'home' : prev));
       } else {
         try {
           const [drafts, notes] = await Promise.all([
@@ -426,6 +432,16 @@ export default function App() {
 
   const handleNavigate = useCallback((view: AppView) => {
     setActiveView(view);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (view === 'admin') {
+        url.searchParams.set('view', 'admin');
+      } else {
+        url.searchParams.delete('view');
+        if (url.pathname === '/admin') url.pathname = '/';
+      }
+      window.history.replaceState({}, '', url.toString());
+    }
     if (view !== 'catalogue') {
       setCatalogueInitialSection('all');
     }

@@ -187,16 +187,29 @@ export function AdminView({
             Espace administrateur réservé
           </h1>
           <p className="mt-2.5 text-sm leading-relaxed text-white/65">
-            Cette zone de gestion éditoriale est strictement séparée de la vue publique et protégée par les règles de sécurité du serveur. Seul le compte administrateur vérifié peut y accéder.
+            {!user
+              ? 'Connectez-vous avec votre compte Google administrateur vérifié pour accéder à votre espace privé de gestion et publier les méditations.'
+              : 'Ce compte Google n’est pas autorisé à accéder à l’espace administrateur. Cette zone est strictement réservée au compte administrateur vérifié.'}
           </p>
-          <button
-            type="button"
-            onClick={onPreviewPublic}
-            className="mt-6 inline-flex min-h-[42px] items-center gap-2 rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#0a0d0e] transition hover:bg-white/90 cursor-pointer"
-          >
-            <Eye className="h-4 w-4" />
-            <span>Retourner à la vue publique</span>
-          </button>
+          <div className="mt-6 flex flex-col items-center justify-center gap-3">
+            {!user && (
+              <div className="w-full max-w-xs">
+                <GoogleSignInButton
+                  label="Se connecter avec Google (Admin)"
+                  disabled={busy}
+                  onClick={() => void onRequestGoogleAuth(false)}
+                />
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={onPreviewPublic}
+              className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-5 py-2 text-sm font-medium text-white transition hover:bg-white/[0.12] cursor-pointer"
+            >
+              <Eye className="h-4 w-4" />
+              <span>Retourner à la vue publique</span>
+            </button>
+          </div>
         </div>
       </section>
     );
