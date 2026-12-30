@@ -1,4 +1,4 @@
-import { Bookmark, Settings, ShieldCheck } from 'lucide-react';
+import { Heart, Settings, ShieldCheck } from 'lucide-react';
 import type { AppView } from '../types/meditation';
 
 interface HeaderProps {
@@ -89,18 +89,24 @@ export function Header({
           <button
             type="button"
             onClick={() => onNavigate('liste')}
+            aria-label="Favoris"
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition whitespace-nowrap shrink-0 cursor-pointer sm:gap-2 sm:px-3.5 sm:py-2 sm:text-sm ${
               activeView === 'liste'
-                ? 'border-white bg-white text-[#0a0d0e] font-semibold'
-                : 'border-white/[0.12] bg-[#14191c] text-white/90 hover:border-white/25 hover:bg-white/[0.08]'
+                ? 'border-rose-300 bg-rose-500 text-white font-semibold'
+                : 'border-white/[0.12] bg-[#14191c] text-white/90 hover:border-rose-300/40 hover:bg-white/[0.08]'
             }`}
           >
-            <Bookmark className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-            <span className="hidden sm:inline">Ma liste</span>
+            <Heart
+              className={`h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 ${
+                activeView === 'liste' ? 'text-white' : savedCount > 0 ? 'text-rose-400' : ''
+              }`}
+              fill={activeView === 'liste' || savedCount > 0 ? 'currentColor' : 'none'}
+            />
+            <span className="hidden sm:inline">Favoris</span>
             {savedCount > 0 && (
               <span
                 className={`tabular-nums text-xs ${
-                  activeView === 'liste' ? 'text-[#0a0d0e]/75' : 'text-emerald-300'
+                  activeView === 'liste' ? 'text-white/90' : 'text-rose-300'
                 }`}
               >
                 {savedCount}

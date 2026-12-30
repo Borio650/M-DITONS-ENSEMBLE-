@@ -1,4 +1,4 @@
-import { Bell, BookOpen, Bookmark, Check, Shuffle, Sparkles } from 'lucide-react';
+import { Bell, BookOpen, Check, Heart, Shuffle, Sparkles } from 'lucide-react';
 import { PALETTE_STYLES } from '../data/meditations2027';
 import type { BrowserNotificationPermission } from '../utils/notifications';
 import type { MeditationEntry, NotificationSettings } from '../types/meditation';
@@ -108,15 +108,19 @@ export function HeroMeditation({
 
               <button
                 type="button"
+                aria-pressed={isSaved}
                 onClick={() => onToggleSave(entry.date)}
                 className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-medium transition whitespace-nowrap cursor-pointer ${
                   isSaved
-                    ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
-                    : 'border-white/15 bg-white/[0.05] text-white hover:bg-white/[0.12]'
+                    ? 'border-rose-400/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                    : 'border-white/15 bg-white/[0.05] text-white hover:border-rose-300/35 hover:bg-white/[0.12]'
                 }`}
               >
-                <Bookmark className="h-4 w-4 shrink-0" fill={isSaved ? 'currentColor' : 'none'} />
-                <span>{isSaved ? 'Dans ma liste' : '+ Ma liste'}</span>
+                <Heart
+                  className={`h-4 w-4 shrink-0 ${isSaved ? 'text-rose-400' : ''}`}
+                  fill={isSaved ? 'currentColor' : 'none'}
+                />
+                <span>{isSaved ? 'Favori' : 'Ajouter aux favoris'}</span>
               </button>
 
               <button

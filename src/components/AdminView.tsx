@@ -8,6 +8,7 @@ import {
   EyeOff,
   FilePenLine,
   Globe,
+  Heart,
   Lock,
   LogOut,
   Mail,
@@ -71,12 +72,14 @@ interface AdminViewProps {
   accessToken: string | null;
   googleAuthError?: string | null;
   calendarSync: CalendarSyncState | null;
+  savedSet: Set<string>;
   defaultReminderTime: string;
   initialDate?: string;
   initialTab?: AdminTab;
   onRefreshAdminData: () => Promise<void>;
   onRefreshPublicData: () => Promise<void>;
   onPreviewPublic: () => void;
+  onToggleSave: (date: string) => void;
   onRequestGoogleAuth: (forceConsent?: boolean) => Promise<string | null>;
   onCalendarSyncUpdate: (next: {
     recurringEventId?: string;
@@ -125,12 +128,14 @@ export function AdminView({
   accessToken,
   googleAuthError,
   calendarSync,
+  savedSet,
   defaultReminderTime,
   initialDate,
   initialTab,
   onRefreshAdminData,
   onRefreshPublicData,
   onPreviewPublic,
+  onToggleSave,
   onRequestGoogleAuth,
   onCalendarSyncUpdate,
   onRefreshAuth,
@@ -219,8 +224,9 @@ export function AdminView({
     setTitle(source.title);
     setReference(source.reference);
     setVerse(source.verse);
-    setReflection(source.reflection);
-    setPrayer(source.prayer);
+    // Prière & Exhortation remain empty until written/drafted/published by admin
+    setPrayer(draft ? draft.prayer : pub ? pub.prayer : '');
+    setReflection(draft ? draft.reflection : pub ? pub.reflection : '');
     setTheme(source.theme);
     setPalette(source.palette);
     setEmblem(source.emblem);
@@ -982,8 +988,10 @@ export function AdminView({
             <div className="mt-4 max-h-[540px] space-y-1.5 overflow-y-auto pr-1">
               {monthEntries.map((entry) => {
                 const active = entry.date === selectedDate;
-                const isPub = Boolean(publishedOverrides[entry.date]?.reflection?.trim());
+                const pub = publishedOverrides[entry.date];
+                const isPub = Boolean(pub && (pub.reflection?.trim() || pub.prayer?.trim()));
                 const hasDraft = drafts[entry.date]?.status === 'draft';
+                const isFav = savedSet.has(entry.date);
                 return (
                   <button
                     key={entry.date}
@@ -1002,13 +1010,16 @@ export function AdminView({
                       <p className="truncate text-xs font-semibold text-white">{entry.shortDate} · {entry.reference}</p>
                       <p className="truncate text-[11px] text-white/55">{entry.title}</p>
                     </div>
-                    <span className="shrink-0 text-[10px] font-semibold">
+                    <span className="flex shrink-0 items-center gap-1.5 text-[10px] font-semibold">
+                      {isFav && (
+                        <Heart className="h-3 w-3 text-rose-400" fill="currentColor" aria-label="Favori" />
+                      )}
                       {hasDraft ? (
                         <span className="text-amber-300">Brouillon</span>
                       ) : isPub ? (
                         <span className="text-emerald-300">Publié</span>
                       ) : (
-                        <span className="text-white/35">À rédiger</span>
+                        <span className="text-white/35">À compléter</span>
                       )}
                     </span>
                   </button>
@@ -1025,10 +1036,26 @@ export function AdminView({
                   {currentBase.displayDate} · {SECTION_LABELS[currentBase.section]}
                 </p>
                 <h2 className="font-display mt-1 text-3xl font-extrabold text-white">
-                  Modifier la méditation
+                  Verset, prière & exhortation
                 </h2>
               </div>
-              <div className="flex items-center gap-2 text-xs font-medium">
+              <div className="flex flex-wrap items-center gap-2.5 text-xs font-medium">
+                <button
+                  type="button"
+                  aria-pressed={savedSet.has(currentBase.date)}
+                  onClick={() => onToggleSave(currentBase.date)}
+                  className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    savedSet.has(currentBase.date)
+                      ? 'border-rose-300/60 bg-rose-500/20 text-rose-200 hover:bg-rose-500/30'
+                      : 'border-white/15 bg-white/[0.05] text-white/80 hover:border-rose-300/40 hover:text-rose-200'
+                  }`}
+                >
+                  <Heart
+                    className={`h-3.5 w-3.5 ${savedSet.has(currentBase.date) ? 'text-rose-400' : ''}`}
+                    fill={savedSet.has(currentBase.date) ? 'currentColor' : 'none'}
+                  />
+                  <span>{savedSet.has(currentBase.date) ? 'Favori' : 'Ajouter aux favoris'}</span>
+                </button>
                 {currentHasDraft && (
                   <span className="inline-flex items-center gap-1.5 text-amber-300">
                     <Lock className="h-3.5 w-3.5" /> Brouillon privé actif
@@ -1077,10 +1104,23 @@ export function AdminView({
                 <label htmlFor="adm-verse" className="text-xs font-semibold text-white/75">
                   Verset(s) choisi(s) par l’administrateur (1 ou plusieurs versets)
                 </label>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   <span className="text-[11px] text-white/45 tabular-nums">
                     {verse.length} / {BLUEPRINT_LIMITS.verseMax}
                   </span>
+                  {verse && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setVerse('');
+                        const el = document.getElementById('adm-verse');
+                        if (el) el.focus();
+                      }}
+                      className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white/70 transition hover:bg-white/[0.1] hover:text-white cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1114,17 +1154,45 @@ export function AdminView({
               />
             </div>
 
-            <div className="mt-4">
-              <label htmlFor="adm-prayer" className="text-xs font-semibold text-white/75">
-                Prière du matin
-              </label>
+            <div className="mt-4 rounded-2xl border border-white/[0.1] bg-white/[0.02] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="adm-prayer"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-white/85"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-300" />
+                  <span>Prière écrite par l’administrateur</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-white/45 tabular-nums">
+                    {prayer.length} / {BLUEPRINT_LIMITS.prayerMax}
+                  </span>
+                  {prayer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPrayer('');
+                        const el = document.getElementById('adm-prayer');
+                        if (el) el.focus();
+                      }}
+                      className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white/70 transition hover:bg-white/[0.1] hover:text-white cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-1 text-[11px] text-white/50">
+                Seul votre compte administrateur rédige et publie la prière du jour.
+              </p>
               <textarea
                 id="adm-prayer"
-                rows={3}
+                rows={4}
                 maxLength={BLUEPRINT_LIMITS.prayerMax}
                 value={prayer}
                 onChange={(e) => setPrayer(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed focus:border-emerald-400 focus:outline-none"
+                placeholder="Écrivez vous-même la prière de ce jour…"
+                className="mt-2 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed placeholder:text-white/30 focus:border-emerald-400 focus:outline-none"
               />
             </div>
 
@@ -1135,14 +1203,29 @@ export function AdminView({
                   className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200"
                 >
                   <ShieldCheck className="h-3.5 w-3.5" />
-                  <span>Méditation de l’administrateur (après le verset et la prière)</span>
+                  <span>Exhortation rédigée par l’administrateur (après le verset et la prière)</span>
                 </label>
-                <span className="text-[11px] text-white/45 tabular-nums">
-                  {reflection.length} / {BLUEPRINT_LIMITS.reflectionMax}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-white/45 tabular-nums">
+                    {reflection.length} / {BLUEPRINT_LIMITS.reflectionMax}
+                  </span>
+                  {reflection && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReflection('');
+                        const el = document.getElementById('adm-reflection');
+                        if (el) el.focus();
+                      }}
+                      className="rounded-full border border-white/15 bg-white/[0.05] px-2.5 py-1 text-[11px] font-medium text-white/70 transition hover:bg-white/[0.1] hover:text-white cursor-pointer"
+                    >
+                      Effacer
+                    </button>
+                  )}
+                </div>
               </div>
               <p className="mt-1 text-[11px] text-white/50">
-                Seul votre compte administrateur peut rédiger et publier ce texte. Tant qu’il reste vide, les utilisateurs verront le verset et la prière sans méditation.
+                Seul votre compte administrateur peut rédiger et publier l’exhortation. Tant qu’elle reste vide, aucune exhortation n’apparaît aux utilisateurs.
               </p>
               <textarea
                 id="adm-reflection"
@@ -1150,7 +1233,7 @@ export function AdminView({
                 maxLength={BLUEPRINT_LIMITS.reflectionMax}
                 value={reflection}
                 onChange={(e) => setReflection(e.target.value)}
-                placeholder="Rédigez vous-même la méditation qui s’affichera après le verset et la prière…"
+                placeholder="Rédigez vous-même l’exhortation qui s’affichera après le verset et la prière…"
                 className="mt-2 w-full rounded-xl border border-emerald-300/25 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed placeholder:text-white/30 focus:border-emerald-400 focus:outline-none"
               />
             </div>

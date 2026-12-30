@@ -264,18 +264,18 @@ export default function App() {
   ]);
 
   // Merge published admin overrides onto the base 365-day plan (NEVER merges admin drafts!)
-  // Meditations (reflection) remain strictly empty unless explicitly published by the administrator.
+  // Prayer and exhortation (reflection) remain strictly empty unless explicitly published by the administrator.
   const meditations = useMemo<MeditationEntry[]>(() => {
     return MEDITATIONS_2027.map((base) => {
       const pub = publishedOverrides[base.date];
-      if (!pub) return { ...base, reflection: '' };
+      if (!pub) return { ...base, prayer: '', reflection: '' };
       return {
         ...base,
         title: pub.title,
         reference: pub.reference,
         verse: pub.verse,
+        prayer: pub.prayer?.trim() ? pub.prayer : '',
         reflection: pub.reflection?.trim() ? pub.reflection : '',
-        prayer: pub.prayer,
         theme: pub.theme,
         themeLabel: THEME_LABELS[pub.theme] ?? base.themeLabel,
         palette: pub.palette,
@@ -648,6 +648,7 @@ export default function App() {
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
+                onToggleSave={handleToggleSave}
                 onSeeAll={() => handleNavigate('calendrier')}
               />
 
@@ -658,6 +659,7 @@ export default function App() {
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
+                onToggleSave={handleToggleSave}
                 onSeeAll={() => handleOpenCatalogueSection('psaumes_32_150')}
               />
 
@@ -668,6 +670,7 @@ export default function App() {
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
+                onToggleSave={handleToggleSave}
                 onSeeAll={() => handleOpenCatalogueSection('epitres_paul')}
               />
 
@@ -678,6 +681,7 @@ export default function App() {
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
+                onToggleSave={handleToggleSave}
                 onSeeAll={() => handleOpenCatalogueSection('proverbes')}
               />
 
@@ -691,6 +695,7 @@ export default function App() {
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
+                onToggleSave={handleToggleSave}
                 onSeeAll={() => handleOpenCatalogueSection('nouveau_testament')}
               />
 
@@ -717,6 +722,7 @@ export default function App() {
             readSet={readSet}
             savedSet={savedSet}
             onSelect={handleSelectEntry}
+            onToggleSave={handleToggleSave}
           />
         )}
 
@@ -744,6 +750,7 @@ export default function App() {
             savedDates={userState.savedDates}
             readSet={readSet}
             onSelect={handleSelectEntry}
+            onToggleSave={handleToggleSave}
             onRandomPick={handleRandomPick}
           />
         )}
@@ -781,12 +788,14 @@ export default function App() {
             accessToken={accessToken}
             googleAuthError={googleAuthError}
             calendarSync={calendarSync}
+            savedSet={savedSet}
             defaultReminderTime={userState.notifications.time}
             initialDate={adminFocusDate}
             initialTab={adminInitialTab}
             onRefreshAdminData={refreshAdminData}
             onRefreshPublicData={refreshPublicData}
             onPreviewPublic={() => handleNavigate('home')}
+            onToggleSave={handleToggleSave}
             onRequestGoogleAuth={handleGoogleSignIn}
             onCalendarSyncUpdate={handleCalendarSyncUpdate}
             onRefreshAuth={handleRefreshAuth}

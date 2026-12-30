@@ -11,6 +11,7 @@ interface CatalogueViewProps {
   readSet: Set<string>;
   savedSet: Set<string>;
   onSelect: (entry: MeditationEntry) => void;
+  onToggleSave?: (date: string) => void;
 }
 
 const SECTION_OPTIONS: Array<{ id: SectionId | 'all'; label: string }> = [
@@ -27,6 +28,7 @@ export function CatalogueView({
   readSet,
   savedSet,
   onSelect,
+  onToggleSave,
 }: CatalogueViewProps) {
   const [query, setQuery] = useState('');
   const [section, setSection] = useState<SectionId | 'all'>(initialSection);
@@ -140,7 +142,7 @@ export function CatalogueView({
           >
             <option value="all">Tous les jours</option>
             <option value="read">Déjà lus</option>
-            <option value="saved">Dans ma liste</option>
+            <option value="saved">Mes favoris</option>
           </select>
         </div>
       </div>
@@ -187,6 +189,7 @@ export function CatalogueView({
                 isRead={readSet.has(entry.date)}
                 isSaved={savedSet.has(entry.date)}
                 onSelect={onSelect}
+                onToggleSave={onToggleSave}
                 size="grid"
               />
             ))}

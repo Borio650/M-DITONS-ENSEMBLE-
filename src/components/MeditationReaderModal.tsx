@@ -1,10 +1,10 @@
 import {
-  Bookmark,
   CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
   Copy,
+  Heart,
   Volume2,
   VolumeX,
   X,
@@ -103,7 +103,7 @@ export function MeditationReaderModal({
     }
     const parts = [entry.title, entry.reference, entry.verse];
     if (entry.prayer.trim()) parts.push(`Prière : ${entry.prayer}`);
-    if (entry.reflection.trim()) parts.push(`Méditation : ${entry.reflection}`);
+    if (entry.reflection.trim()) parts.push(`Exhortation : ${entry.reflection}`);
     const text = parts.join('. ');
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'fr-FR';
@@ -120,7 +120,7 @@ export function MeditationReaderModal({
       `« ${entry.verse} »`,
     ];
     if (entry.prayer.trim()) blocks.push(`Prière : ${entry.prayer}`);
-    if (entry.reflection.trim()) blocks.push(`Méditation : ${entry.reflection}`);
+    if (entry.reflection.trim()) blocks.push(`Exhortation : ${entry.reflection}`);
     blocks.push('— MÉDITONS ENSEMBLE');
     const shareText = blocks.join('\n\n');
     try {
@@ -227,15 +227,19 @@ export function MeditationReaderModal({
 
             <button
               type="button"
+              aria-pressed={isSaved}
               onClick={() => onToggleSave(entry.date)}
               className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                 isSaved
-                  ? 'border-white/40 bg-white/20 text-white'
-                  : 'border-white/20 bg-black/25 text-white hover:bg-black/40'
+                  ? 'border-rose-300/60 bg-rose-500/25 text-rose-100'
+                  : 'border-white/20 bg-black/25 text-white hover:border-rose-300/45 hover:bg-black/40'
               }`}
             >
-              <Bookmark className="h-3.5 w-3.5" fill={isSaved ? 'currentColor' : 'none'} />
-              <span>{isSaved ? 'Dans ma liste' : 'Enregistrer'}</span>
+              <Heart
+                className={`h-3.5 w-3.5 ${isSaved ? 'text-rose-300' : ''}`}
+                fill={isSaved ? 'currentColor' : 'none'}
+              />
+              <span>{isSaved ? 'Favori' : 'Favoris'}</span>
             </button>
 
             <button
@@ -322,11 +326,11 @@ export function MeditationReaderModal({
 
           <hr className="my-7 border-white/[0.08]" />
 
-          {/* Admin-only Meditation (strictly after verse and prayer) */}
-          <section aria-label="Méditation de l’administrateur">
+          {/* Admin-only Exhortation (strictly after verse and prayer) */}
+          <section aria-label="Exhortation de l’administrateur">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-medium tracking-[0.06em] text-white/50">
-                Méditation
+                Exhortation
               </h3>
               {isAdmin && onEditInAdmin && (
                 <button
@@ -334,7 +338,7 @@ export function MeditationReaderModal({
                   onClick={() => onEditInAdmin(entry.date)}
                   className="text-xs font-medium text-emerald-300 underline-offset-4 hover:underline cursor-pointer"
                 >
-                  {entry.reflection.trim() ? 'Modifier la méditation (Admin)' : 'Rédiger la méditation (Admin)'}
+                  {entry.reflection.trim() ? 'Modifier l’exhortation (Admin)' : 'Rédiger verset, prière & exhortation (Admin)'}
                 </button>
               )}
             </div>
@@ -345,16 +349,16 @@ export function MeditationReaderModal({
                   {entry.reflection}
                 </p>
                 <p className="mt-2 text-xs text-white/45">
-                  Méditation rédigée et publiée par l’administrateur.
+                  Exhortation rédigée et publiée par l’administrateur.
                 </p>
               </>
             ) : (
               <div className="mt-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-5 py-4">
                 <p className="text-sm text-white/60">
-                  Aucune méditation publiée pour ce jour pour le moment.
+                  Aucune exhortation publiée pour ce jour pour le moment.
                 </p>
                 <p className="mt-1 text-xs text-white/40">
-                  Seul l’administrateur peut rédiger et publier la méditation après le verset et la prière.
+                  Seul l’administrateur choisit les versets, écrit la prière et rédige l’exhortation.
                 </p>
               </div>
             )}

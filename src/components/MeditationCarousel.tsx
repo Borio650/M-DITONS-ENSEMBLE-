@@ -10,6 +10,7 @@ interface MeditationCarouselProps {
   readSet: Set<string>;
   savedSet: Set<string>;
   onSelect: (entry: MeditationEntry) => void;
+  onToggleSave?: (date: string) => void;
   onSeeAll?: () => void;
 }
 
@@ -20,6 +21,7 @@ export function MeditationCarousel({
   readSet,
   savedSet,
   onSelect,
+  onToggleSave,
   onSeeAll,
 }: MeditationCarouselProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
@@ -86,6 +88,7 @@ export function MeditationCarousel({
             isRead={readSet.has(entry.date)}
             isSaved={savedSet.has(entry.date)}
             onSelect={onSelect}
+            onToggleSave={onToggleSave}
           />
         ))}
       </div>

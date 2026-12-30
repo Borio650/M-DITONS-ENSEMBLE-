@@ -1,4 +1,4 @@
-import { Bookmark, Shuffle } from 'lucide-react';
+import { Heart, Shuffle } from 'lucide-react';
 import { MEDITATIONS_2027 } from '../data/meditations2027';
 import type { MeditationEntry } from '../types/meditation';
 import { MeditationCard } from './MeditationCard';
@@ -8,6 +8,7 @@ interface SavedListViewProps {
   savedDates: string[];
   readSet: Set<string>;
   onSelect: (entry: MeditationEntry) => void;
+  onToggleSave?: (date: string) => void;
   onRandomPick: () => void;
 }
 
@@ -16,6 +17,7 @@ export function SavedListView({
   savedDates,
   readSet,
   onSelect,
+  onToggleSave,
   onRandomPick,
 }: SavedListViewProps) {
   const savedSet = new Set(savedDates);
@@ -30,10 +32,10 @@ export function SavedListView({
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium tracking-[0.06em] text-white/55 tabular-nums">
-            {items.length} méditation{items.length > 1 ? 's' : ''} enregistrée{items.length > 1 ? 's' : ''}
+            {items.length} favori{items.length > 1 ? 's' : ''} enregistré{items.length > 1 ? 's' : ''}
           </p>
           <h1 className="font-display mt-1 text-4xl font-extrabold tracking-tight text-white sm:text-5xl">
-            Ma liste
+            Mes favoris
           </h1>
         </div>
         <button
@@ -48,10 +50,10 @@ export function SavedListView({
 
       {items.length === 0 ? (
         <div className="mt-12 rounded-2xl border border-white/[0.08] bg-[#111618] px-6 py-14 text-center">
-          <Bookmark className="mx-auto h-7 w-7 text-white/35" />
-          <h2 className="mt-3 text-lg font-semibold text-white">Votre liste est vide pour l’instant</h2>
+          <Heart className="mx-auto h-7 w-7 text-rose-400/70" />
+          <h2 className="mt-3 text-lg font-semibold text-white">Aucun favori pour l’instant</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-white/55">
-            Touchez « + Ma liste » sur une méditation pour garder vos versets préférés à portée de main tout au long de 2027.
+            Touchez le bouton cœur sur un verset pour retrouver vos favoris à portée de main tout au long de 2027.
           </p>
         </div>
       ) : (
@@ -63,6 +65,7 @@ export function SavedListView({
               isRead={readSet.has(entry.date)}
               isSaved={savedSet.has(entry.date)}
               onSelect={onSelect}
+              onToggleSave={onToggleSave}
               size="grid"
             />
           ))}

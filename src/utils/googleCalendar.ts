@@ -87,7 +87,7 @@ export function buildSingleVerseEventBody(
 
   const sections = [`« ${entry.verse} »`];
   if (entry.prayer.trim()) sections.push(`Prière :\n${entry.prayer}`);
-  if (entry.reflection.trim()) sections.push(`Méditation :\n${entry.reflection}`);
+  if (entry.reflection.trim()) sections.push(`Exhortation :\n${entry.reflection}`);
 
   return {
     summary: `MÉDITONS ENSEMBLE · ${entry.reference} — ${entry.title}`,
