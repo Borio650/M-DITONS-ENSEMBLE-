@@ -9,7 +9,6 @@ import {
   getAccessToken,
   googleSignIn,
   initAuth,
-  logout,
   testConnection,
 } from './lib/firebase';
 import {
@@ -48,7 +47,6 @@ import {
 } from './utils/notifications';
 import { loadUserState, saveUserState } from './utils/storage';
 import { AdminView } from './components/AdminView';
-import { AuthModal } from './components/AuthModal';
 import { CalendarView } from './components/CalendarView';
 import { CatalogueView } from './components/CatalogueView';
 import { Header } from './components/Header';
@@ -88,9 +86,6 @@ export default function App() {
   const [user, setUser] = useState<User | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [isSigningIn, setIsSigningIn] = useState(false);
-  const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [showAuthModal, setShowAuthModal] = useState(false);
 
   // Public published data (visible to ALL users)
   const [publishedOverrides, setPublishedOverrides] = useState<
@@ -355,8 +350,6 @@ export default function App() {
   );
 
   const handleGoogleSignIn = useCallback(async (forceConsent = false): Promise<string | null> => {
-    setIsSigningIn(true);
-    setAuthNotice(null);
     try {
       const result = await googleSignIn({ forceConsent });
       setUser(result.user);
@@ -375,32 +368,11 @@ export default function App() {
           console.warn('Admin data load skipped:', err);
         }
       }
-      setAuthNotice(
-        adminFlag
-          ? 'Connecté en tant qu’administrateur. Votre espace privé est prêt.'
-          : 'Connecté avec Google. Vos notes et votre agenda sont synchronisés.',
-      );
       return result.accessToken;
     } catch (err) {
       console.error('Google Sign-In failed:', err);
-      setAuthNotice('Connexion annulée ou bloquée. Autorisez les fenêtres pop-up puis réessayez.');
       return null;
-    } finally {
-      setIsSigningIn(false);
     }
-  }, []);
-
-  const handleSignOut = useCallback(async () => {
-    await logout();
-    setUser(null);
-    setAccessToken(null);
-    setIsAdmin(false);
-    setAdminDrafts({});
-    setAdminNotes([]);
-    setCalendarSync(null);
-    cloudHydratedRef.current = false;
-    setActiveView((prev) => (prev === 'admin' ? 'home' : prev));
-    setAuthNotice('Vous êtes déconnecté.');
   }, []);
 
   const handleCalendarSyncUpdate = useCallback(
@@ -545,13 +517,8 @@ export default function App() {
       <Header
         activeView={activeView}
         savedCount={userState.savedDates.length}
-        user={user}
         isAdmin={isAdmin}
         onNavigate={handleNavigate}
-        onOpenAuth={() => {
-          setAuthNotice(null);
-          setShowAuthModal(true);
-        }}
       />
 
       <main>
@@ -791,19 +758,6 @@ export default function App() {
         />
       )}
 
-      {showAuthModal && (
-        <AuthModal
-          user={user}
-          isAdmin={isAdmin}
-          hasCalendarToken={Boolean(accessToken)}
-          isSigningIn={isSigningIn}
-          notice={authNotice}
-          onSignIn={(forceConsent) => void handleGoogleSignIn(forceConsent)}
-          onSignOut={() => void handleSignOut()}
-          onOpenAdmin={() => handleNavigate('admin')}
-          onClose={() => setShowAuthModal(false)}
-        />
-      )}
     </div>
   );
 }
