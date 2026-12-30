@@ -3,8 +3,10 @@ import {
   GoogleAuthProvider,
   type User,
   getAuth,
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -97,6 +99,18 @@ export async function testConnection(): Promise<void> {
 export function initAuth(
   onUserChange: (user: User | null, accessToken: string | null) => void,
 ): () => void {
+  // Complete Google sign-in after a mobile redirect and recover its Calendar token.
+  void getRedirectResult(auth)
+    .then((result) => {
+      if (!result) return;
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      cachedAccessToken = credential?.accessToken ?? null;
+      onUserChange(result.user, cachedAccessToken);
+    })
+    .catch((error) => {
+      console.error('Google redirect sign-in failed:', error);
+    });
+
   return onAuthStateChanged(auth, (user) => {
     if (!user) {
       cachedAccessToken = null;
@@ -121,6 +135,18 @@ export async function googleSignIn(options?: {
     authProvider.setCustomParameters({
       prompt: options?.forceConsent ? 'consent select_account' : 'select_account',
     });
+
+    // Mobile browsers and embedded Android browsers often block Firebase popups.
+    // Use a full-page redirect there; initAuth() completes the result on return.
+    const isMobile = typeof navigator !== 'undefined'
+      && /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent);
+
+    if (isMobile) {
+      await signInWithRedirect(auth, authProvider);
+      // The browser navigates away; this promise intentionally remains pending
+      // until the redirect completes and the app reloads.
+      return await new Promise<{ user: User; accessToken: string | null }>(() => {});
+    }
 
     const result = await signInWithPopup(auth, authProvider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
