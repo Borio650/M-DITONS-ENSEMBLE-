@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#134e3e" />
+      <stop offset="55%" stop-color="#0b1d19" />
+      <stop offset="100%" stop-color="#0a0d0e" />
+    </radialGradient>
+    <linearGradient id="emblem" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#d7e7e2" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGlow)" />
+  <rect x="18" y="18" width="476" height="476" rx="92" stroke="#2d7a64" stroke-opacity="0.35" stroke-width="4" />
+  <!-- Cross rising above open book -->
+  <rect x="242" y="108" width="28" height="148" rx="10" fill="url(#emblem)" />
+  <rect x="200" y="148" width="112" height="26" rx="10" fill="url(#emblem)" />
+  <!-- Open book pages -->
+  <path d="M124 274c48-16 94-10 132 14 38-24 84-30 132-14v114c-48-16-94-10-132 14-38-24-84-30-132-14V274z" fill="url(#emblem)" />
+  <path d="M256 288v114" stroke="#0b1d19" stroke-width="10" stroke-linecap="round" />
+  <path d="M160 318c26-6 52-4 72 6M352 318c-26-6-52-4-72 6" stroke="#0b1d19" stroke-opacity="0.35" stroke-width="8" stroke-linecap="round" />
+</svg>

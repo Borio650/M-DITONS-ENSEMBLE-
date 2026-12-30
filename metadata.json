@@ -1,0 +1,6 @@
+{
+  "name": "MÉDITONS ENSEMBLE",
+  "description": "Application PWA de méditation biblique quotidienne pour les 365 jours de 2027 : Psaumes, Épîtres de Paul, Proverbes et Évangiles, avec rappel chaque matin à 7h00.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

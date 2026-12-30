@@ -1,0 +1,339 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDate2027(dateId) {
+      return dateId is string
+        && dateId.size() == 10
+        && dateId.matches('^2027-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidOptionalDate2027(val) {
+      return val is string
+        && val.size() <= 10
+        && val.matches('^(|2027-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))$');
+    }
+
+    function isValidTimeHHMM(val) {
+      return val is string
+        && val.size() == 5
+        && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'dalougouboris650@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTheme(theme) {
+      return theme is string && theme in [
+        'esperance', 'paix', 'sagesse', 'amour', 'foi',
+        'pardon', 'force', 'gratitude', 'priere', 'lumiere'
+      ];
+    }
+
+    function isValidPalette(palette) {
+      return palette is string && palette in [
+        'emerald', 'teal', 'indigo', 'plum',
+        'amber', 'crimson', 'sapphire', 'bronze'
+      ];
+    }
+
+    function isValidEmblem(emblem) {
+      return emblem is string && emblem in [
+        'book', 'harp', 'olive', 'lamp', 'crown', 'dove',
+        'star', 'scroll', 'waves', 'anchor', 'wheat', 'cross',
+        'flame', 'sun', 'heart', 'shield', 'path', 'chalice'
+      ];
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (verbatim from firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidAdminRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.grantedAt is timestamp && data.grantedAt == request.time;
+    }
+
+    function isValidPublishedMeditation(data, dateId) {
+      return data.keys().hasAll([
+          'date', 'title', 'reference', 'verse', 'reflection',
+          'prayer', 'theme', 'palette', 'emblem', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'title', 'reference', 'verse', 'reflection',
+          'prayer', 'theme', 'palette', 'emblem', 'updatedBy', 'updatedAt'
+        ])
+        && isValidDate2027(data.date) && data.date == dateId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120
+        && data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 1800
+        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 4000
+        && data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 1500
+        && isValidTheme(data.theme)
+        && isValidPalette(data.palette)
+        && isValidEmblem(data.emblem)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminDraft(data, dateId) {
+      return data.keys().hasAll([
+          'date', 'title', 'reference', 'verse', 'reflection',
+          'prayer', 'theme', 'palette', 'emblem', 'internalNote',
+          'status', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'date', 'title', 'reference', 'verse', 'reflection',
+          'prayer', 'theme', 'palette', 'emblem', 'internalNote',
+          'status', 'updatedBy', 'updatedAt'
+        ])
+        && isValidDate2027(data.date) && data.date == dateId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120
+        && data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 1800
+        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 4000
+        && data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 1500
+        && isValidTheme(data.theme)
+        && isValidPalette(data.palette)
+        && isValidEmblem(data.emblem)
+        && data.internalNote is string && data.internalNote.size() <= 2000
+        && data.status is string && data.status in ['draft', 'published']
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPublicSettings(data) {
+      return data.keys().hasAll([
+          'announcementTitle', 'announcementBody', 'featuredDateOverride',
+          'defaultReminderTime', 'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'announcementTitle', 'announcementBody', 'featuredDateOverride',
+          'defaultReminderTime', 'updatedBy', 'updatedAt'
+        ])
+        && data.announcementTitle is string && data.announcementTitle.size() <= 140
+        && data.announcementBody is string && data.announcementBody.size() <= 600
+        && isValidOptionalDate2027(data.featuredDateOverride)
+        && isValidTimeHHMM(data.defaultReminderTime)
+        && data.updatedBy is string && data.updatedBy == request.auth.uid && isValidId(data.updatedBy)
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAdminNote(data) {
+      return data.keys().hasAll(['authorId', 'title', 'content', 'category', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['authorId', 'title', 'content', 'category', 'createdAt', 'updatedAt'])
+        && data.authorId is string && data.authorId == request.auth.uid && isValidId(data.authorId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.category is string && data.category in ['editorial', 'calendrier', 'communaute']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidDateList(arr) {
+      return arr is list
+        && arr.size() <= 365
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() == 10));
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'displayName', 'readDates', 'savedDates',
+          'reminderTime', 'notificationsEnabled', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'displayName', 'readDates', 'savedDates',
+          'reminderTime', 'notificationsEnabled', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId)
+        && data.displayName is string && data.displayName.size() <= 120
+        && isValidDateList(data.readDates)
+        && isValidDateList(data.savedDates)
+        && isValidTimeHHMM(data.reminderTime)
+        && data.notificationsEnabled is bool
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidUserNote(data, uid, dateId) {
+      return data.keys().hasAll(['ownerId', 'date', 'text', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'date', 'text', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId)
+        && isValidDate2027(data.date) && data.date == dateId
+        && data.text is string && data.text.size() <= 4000
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCalendarSync(data, uid) {
+      return data.keys().hasAll([
+          'ownerId', 'recurringEventId', 'reminderTime', 'pushedDatesCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'recurringEventId', 'reminderTime', 'pushedDatesCount', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == uid && isValidId(data.ownerId)
+        && data.recurringEventId is string && data.recurringEventId.size() <= 256
+        && isValidTimeHHMM(data.reminderTime)
+        && data.pushedDatesCount is number && data.pushedDatesCount >= 0 && data.pushedDatesCount <= 10000
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid) && isValidAdminRecord(incoming(), uid) && isAdmin();
+      allow update: if isVerifiedUser() && isValidId(uid) && isValidAdminRecord(incoming(), uid) && isAdmin()
+        && incoming().uid == existing().uid
+        && incoming().grantedAt == existing().grantedAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['email']);
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Publicly readable published meditations; strictly admin-only writes
+    match /published_meditations/{date} {
+      allow get: if isValidDate2027(date);
+      allow list: if request.query.limit <= 365;
+      allow create: if isVerifiedUser() && isValidDate2027(date)
+        && isValidPublishedMeditation(incoming(), date) && isAdmin();
+      allow update: if isVerifiedUser() && isValidDate2027(date)
+        && isValidPublishedMeditation(incoming(), date) && isAdmin()
+        && incoming().date == existing().date
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'reference', 'verse', 'reflection', 'prayer',
+          'theme', 'palette', 'emblem', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidDate2027(date) && isAdmin();
+    }
+
+    // Strictly PRIVATE admin drafts & internal editorial notes
+    match /admin_drafts/{date} {
+      allow get: if isValidDate2027(date) && isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 365;
+      allow create: if isVerifiedUser() && isValidDate2027(date)
+        && isValidAdminDraft(incoming(), date) && isAdmin();
+      allow update: if isVerifiedUser() && isValidDate2027(date)
+        && isValidAdminDraft(incoming(), date) && isAdmin()
+        && incoming().date == existing().date
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'reference', 'verse', 'reflection', 'prayer',
+          'theme', 'palette', 'emblem', 'internalNote', 'status',
+          'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if isValidDate2027(date) && isAdmin();
+    }
+
+    // Public announcement and featured date settings
+    match /public_settings/{settingId} {
+      allow get: if settingId == 'featured';
+      allow list: if false;
+      allow create: if isVerifiedUser() && settingId == 'featured'
+        && isValidPublicSettings(incoming()) && isAdmin();
+      allow update: if isVerifiedUser() && settingId == 'featured'
+        && isValidPublicSettings(incoming()) && isAdmin()
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'announcementTitle', 'announcementBody', 'featuredDateOverride',
+          'defaultReminderTime', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Strictly PRIVATE admin notes / editorial checklist
+    match /admin_notes/{noteId} {
+      allow get: if isValidId(noteId) && isAdmin();
+      allow list: if isAdmin() && resource.data.authorId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(noteId)
+        && isValidAdminNote(incoming()) && isAdmin()
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(noteId)
+        && isValidAdminNote(incoming()) && isAdmin()
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'category', 'updatedAt'
+        ]);
+      allow delete: if isValidId(noteId) && isAdmin();
+    }
+
+    // Private per-user profile, progress, saved list, and reminder settings
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid) && isVerifiedUser();
+      allow list: if false;
+      allow create: if isVerifiedUser() && isValidId(uid)
+        && isValidUserProfile(incoming(), uid) && isOwner(uid);
+      allow update: if isVerifiedUser() && isValidId(uid)
+        && isValidUserProfile(incoming(), uid) && isOwner(uid)
+        && incoming().ownerId == existing().ownerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'readDates', 'savedDates',
+          'reminderTime', 'notificationsEnabled', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid) && isVerifiedUser();
+
+      match /notes/{date} {
+        allow get: if isValidId(uid) && isValidDate2027(date) && isOwner(uid) && isVerifiedUser();
+        allow list: if isOwner(uid) && isVerifiedUser() && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser() && isValidId(uid) && isValidDate2027(date)
+          && isValidUserNote(incoming(), uid, date) && isOwner(uid);
+        allow update: if isVerifiedUser() && isValidId(uid) && isValidDate2027(date)
+          && isValidUserNote(incoming(), uid, date) && isOwner(uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().date == existing().date
+          && incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt']);
+        allow delete: if isValidId(uid) && isValidDate2027(date) && isOwner(uid) && isVerifiedUser();
+      }
+
+      match /calendar_sync/{syncId} {
+        allow get: if isValidId(uid) && syncId == 'state' && isOwner(uid) && isVerifiedUser();
+        allow list: if false;
+        allow create: if isVerifiedUser() && isValidId(uid) && syncId == 'state'
+          && isValidCalendarSync(incoming(), uid) && isOwner(uid);
+        allow update: if isVerifiedUser() && isValidId(uid) && syncId == 'state'
+          && isValidCalendarSync(incoming(), uid) && isOwner(uid)
+          && incoming().ownerId == existing().ownerId
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'recurringEventId', 'reminderTime', 'pushedDatesCount', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && syncId == 'state' && isOwner(uid) && isVerifiedUser();
+      }
+    }
+  }
+}
