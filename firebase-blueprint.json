@@ -51,12 +51,10 @@
         },
         "reflection": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 4000
         },
         "prayer": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 1500
         },
         "theme": {
@@ -161,12 +159,10 @@
         },
         "reflection": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 4000
         },
         "prayer": {
           "type": "string",
-          "minLength": 1,
           "maxLength": 1500
         },
         "theme": {

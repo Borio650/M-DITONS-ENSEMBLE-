@@ -13,8 +13,7 @@ interface MeditationCardProps {
 
 function getKindLabel(entry: MeditationEntry): string {
   switch (entry.section) {
-    case 'psaumes_hiver':
-    case 'psaumes_avril':
+    case 'psaumes_32_150':
       return 'Psaume';
     case 'epitres_paul':
       return 'Épître';
@@ -33,7 +32,7 @@ export function MeditationCard({
   size = 'carousel',
 }: MeditationCardProps) {
   const palette = PALETTE_STYLES[entry.palette];
-  const shortRef = entry.psalmRange
+  const shortRef = entry.psalmRange && entry.psalmRange.length > 1
     ? `Ps. ${entry.psalmRange[0]}–${entry.psalmRange[entry.psalmRange.length - 1]}`
     : entry.reference;
 

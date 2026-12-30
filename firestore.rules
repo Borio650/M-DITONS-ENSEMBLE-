@@ -104,8 +104,8 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120
         && data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 1800
-        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 4000
-        && data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 1500
+        && data.reflection is string && data.reflection.size() <= 4000
+        && data.prayer is string && data.prayer.size() <= 1500
         && isValidTheme(data.theme)
         && isValidPalette(data.palette)
         && isValidEmblem(data.emblem)
@@ -128,8 +128,8 @@ service cloud.firestore {
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
         && data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120
         && data.verse is string && data.verse.size() >= 1 && data.verse.size() <= 1800
-        && data.reflection is string && data.reflection.size() >= 1 && data.reflection.size() <= 4000
-        && data.prayer is string && data.prayer.size() >= 1 && data.prayer.size() <= 1500
+        && data.reflection is string && data.reflection.size() <= 4000
+        && data.prayer is string && data.prayer.size() <= 1500
         && isValidTheme(data.theme)
         && isValidPalette(data.palette)
         && isValidEmblem(data.emblem)

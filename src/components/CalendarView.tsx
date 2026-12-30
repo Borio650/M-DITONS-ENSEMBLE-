@@ -47,7 +47,7 @@ export function CalendarView({
           </h1>
         </div>
         <p className="max-w-md text-sm text-white/65">
-          Janv.–mars : Psaumes 1–31 · Avril : Psaumes 32–150 · Mai–sept. : Épîtres de Paul · Oct. : Proverbes 1–31 · Nov.–déc. : Vie de Jésus.
+          1er janv.–30 avr. : Psaumes 32–150 (1 ou plusieurs versets/jour) · Mai–sept. : Épîtres de Paul · Oct. : Proverbes 1–31 · Nov.–déc. : Vie de Jésus.
         </p>
       </div>
 
@@ -117,7 +117,7 @@ export function CalendarView({
           const isRead = readSet.has(entry.date);
           const isSaved = savedSet.has(entry.date);
           const isFeatured = entry.date === featuredDate;
-          const shortRef = entry.psalmRange
+          const shortRef = entry.psalmRange && entry.psalmRange.length > 1
             ? `Ps. ${entry.psalmRange[0]}–${entry.psalmRange[entry.psalmRange.length - 1]}`
             : entry.reference;
 

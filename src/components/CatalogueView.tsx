@@ -15,8 +15,7 @@ interface CatalogueViewProps {
 
 const SECTION_OPTIONS: Array<{ id: SectionId | 'all'; label: string }> = [
   { id: 'all', label: 'Toute l’année' },
-  { id: 'psaumes_hiver', label: 'Psaumes 1–31' },
-  { id: 'psaumes_avril', label: 'Psaumes 32–150' },
+  { id: 'psaumes_32_150', label: 'Psaumes 32–150' },
   { id: 'epitres_paul', label: 'Épîtres de Paul' },
   { id: 'proverbes', label: 'Proverbes' },
   { id: 'nouveau_testament', label: 'Vie de Jésus' },
@@ -175,7 +174,7 @@ export function CatalogueView({
         <div className="mt-14 rounded-2xl border border-white/[0.08] bg-[#111618] px-6 py-12 text-center">
           <p className="text-base font-medium text-white">Aucune méditation trouvée</p>
           <p className="mt-1 text-sm text-white/55">
-            Essayez un autre mot-clé ou réinitialisez les filtres ({SECTION_LABELS.psaumes_avril}, Proverbes, Romains…).
+            Essayez un autre mot-clé ou réinitialisez les filtres ({SECTION_LABELS.psaumes_32_150}, Proverbes, Romains…).
           </p>
         </div>
       ) : (

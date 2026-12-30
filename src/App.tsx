@@ -72,6 +72,7 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
 export default function App() {
   const [userState, setUserState] = useState<UserState>(() => loadUserState());
   const [activeView, setActiveView] = useState<AppView>('home');
+  const [adminFocusDate, setAdminFocusDate] = useState<string | undefined>(undefined);
   const [catalogueInitialSection, setCatalogueInitialSection] = useState<SectionId | 'all'>('all');
   const [featuredDate, setFeaturedDate] = useState<string>(() => {
     if (typeof window !== 'undefined') {
@@ -252,16 +253,17 @@ export default function App() {
   ]);
 
   // Merge published admin overrides onto the base 365-day plan (NEVER merges admin drafts!)
+  // Meditations (reflection) remain strictly empty unless explicitly published by the administrator.
   const meditations = useMemo<MeditationEntry[]>(() => {
     return MEDITATIONS_2027.map((base) => {
       const pub = publishedOverrides[base.date];
-      if (!pub) return base;
+      if (!pub) return { ...base, reflection: '' };
       return {
         ...base,
         title: pub.title,
         reference: pub.reference,
         verse: pub.verse,
-        reflection: pub.reflection,
+        reflection: pub.reflection?.trim() ? pub.reflection : '',
         prayer: pub.prayer,
         theme: pub.theme,
         themeLabel: THEME_LABELS[pub.theme] ?? base.themeLabel,
@@ -335,12 +337,8 @@ export default function App() {
     () => getWeekWindow(meditations, featuredEntry.date, 7),
     [meditations, featuredEntry.date],
   );
-  const psalmsWinterEntries = useMemo(
-    () => meditations.filter((m) => m.section === 'psaumes_hiver'),
-    [meditations],
-  );
-  const psalmsAprilEntries = useMemo(
-    () => meditations.filter((m) => m.section === 'psaumes_avril'),
+  const psalmsJanAprEntries = useMemo(
+    () => meditations.filter((m) => m.section === 'psaumes_32_150'),
     [meditations],
   );
   const epistlesEntries = useMemo(
@@ -603,13 +601,13 @@ export default function App() {
               />
 
               <MeditationCarousel
-                title="Avril 2027 · Psaumes 32 à 150"
-                subtitle="30 jours · les 119 psaumes"
-                entries={psalmsAprilEntries}
+                title="1er janv. – 30 avr. · Psaumes 32 à 150"
+                subtitle="120 jours · un ou plusieurs versets choisis par jour"
+                entries={psalmsJanAprEntries.filter((_, i) => i % 4 === 0)}
                 readSet={readSet}
                 savedSet={savedSet}
                 onSelect={handleSelectEntry}
-                onSeeAll={() => handleOpenCatalogueSection('psaumes_avril')}
+                onSeeAll={() => handleOpenCatalogueSection('psaumes_32_150')}
               />
 
               <MeditationCarousel
@@ -645,15 +643,6 @@ export default function App() {
                 onSeeAll={() => handleOpenCatalogueSection('nouveau_testament')}
               />
 
-              <MeditationCarousel
-                title="Janvier à mars · Psaumes 1 à 31"
-                subtitle="90 jours · louange et prières"
-                entries={psalmsWinterEntries.slice(0, 31)}
-                readSet={readSet}
-                savedSet={savedSet}
-                onSelect={handleSelectEntry}
-                onSeeAll={() => handleOpenCatalogueSection('psaumes_hiver')}
-              />
             </div>
           </>
         )}
@@ -710,6 +699,7 @@ export default function App() {
 
         {activeView === 'admin' && (
           <AdminView
+            key={adminFocusDate || 'default'}
             user={user}
             isAdmin={isAdmin}
             baseEntries={MEDITATIONS_2027}
@@ -719,6 +709,7 @@ export default function App() {
             adminNotes={adminNotes}
             accessToken={accessToken}
             defaultReminderTime={userState.notifications.time}
+            initialDate={adminFocusDate}
             onRefreshAdminData={refreshAdminData}
             onRefreshPublicData={refreshPublicData}
             onPreviewPublic={() => handleNavigate('home')}
@@ -732,7 +723,7 @@ export default function App() {
           <div className="max-w-3xl space-y-2.5 text-xs leading-relaxed text-white/50">
             <h2 className="text-sm font-semibold text-white/85">MÉDITONS ENSEMBLE — Parcours 2027</h2>
             <p>
-              365 jours de méditations bibliques : janvier à mars autour des Psaumes 1 à 31, avril du 1er au 30 parcourant l’intégralité des Psaumes 32 à 150, mai à septembre consacrés aux Épîtres de Paul (Romains à Philémon), octobre dédié au Livre des Proverbes (chapitres 1 à 31, un verset par jour), et novembre–décembre sur le Nouveau Testament (ministère, miracles, paraboles et naissance de Jésus).
+              365 jours de méditations bibliques : du 1er janvier au 30 avril autour des Psaumes 32 à 150 (un ou plusieurs versets choisis par l’administrateur chaque jour), mai à septembre consacrés aux Épîtres de Paul (Romains à Philémon), octobre dédié au Livre des Proverbes (chapitres 1 à 31, un verset par jour), et novembre–décembre sur le Nouveau Testament (ministère, miracles, paraboles et naissance de Jésus).
             </p>
             <p>
               Vos notes personnelles, votre liste et votre progression restent strictement privées et accessibles hors ligne grâce au mode PWA. Connectez Google pour synchroniser vos rappels quotidiens à 7h00 via Google Agenda.
@@ -754,8 +745,15 @@ export default function App() {
           hasPrev={readerIndex > 0}
           hasNext={readerIndex >= 0 && readerIndex < meditations.length - 1}
           isSignedIn={Boolean(user)}
+          isAdmin={isAdmin}
           reminderTime={userState.notifications.time}
           onClose={() => setReaderState(null)}
+          onEditInAdmin={(date) => {
+            setReaderState(null);
+            setAdminFocusDate(date);
+            setActiveView('admin');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
           onPrev={() => {
             if (readerIndex > 0) {
               const prevEntry = meditations[readerIndex - 1];

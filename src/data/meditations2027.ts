@@ -34,16 +34,15 @@ export const MONTH_SHORT_FR = [
 ] as const;
 
 export const SECTION_LABELS: Record<SectionId, string> = {
-  psaumes_hiver: 'Psaumes 1–31',
-  psaumes_avril: 'Psaumes 32–150',
+  psaumes_32_150: 'Psaumes 32–150',
   epitres_paul: 'Épîtres de Paul',
   proverbes: 'Proverbes',
   nouveau_testament: 'Vie de Jésus',
 };
 
 export const SECTION_DESCRIPTIONS: Record<SectionId, string> = {
-  psaumes_hiver: 'Janvier à mars 2027 · Louange, refuge et prières quotidiennes',
-  psaumes_avril: '1er au 30 avril 2027 · Les 119 psaumes du Psaume 32 au Psaume 150',
+  psaumes_32_150:
+    '1er janvier au 30 avril 2027 · Psaumes 32 à 150, un ou plusieurs versets choisis par jour',
   epitres_paul: 'Mai à septembre 2027 · Romains, Corinthiens, Galates, Éphésiens, Philippiens, Colossiens & lettres pastorales',
   proverbes: '1er au 31 octobre 2027 · Un verset de sagesse par jour, chapitres 1 à 31',
   nouveau_testament: 'Novembre & décembre 2027 · Miracles, paraboles, Avent et naissance de Jésus',
@@ -154,6 +153,7 @@ export function buildAllMeditations2027(): MeditationEntry[] {
       const date = `2027-${pad2(m)}-${pad2(d)}`;
       entries.push({
         ...seed,
+        reflection: '',
         dayOfYear: cursor + 1,
         date,
         month: m,

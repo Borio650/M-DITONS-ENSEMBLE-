@@ -85,9 +85,13 @@ export function buildSingleVerseEventBody(
   const endDate = end.dayOffset > 0 ? addDaysToISO(entry.date, end.dayOffset) : entry.date;
   const linkLine = appUrl ? `\n\nOuvrir la méditation : ${appUrl}/?date=${entry.date}` : '';
 
+  const sections = [`« ${entry.verse} »`];
+  if (entry.prayer.trim()) sections.push(`Prière :\n${entry.prayer}`);
+  if (entry.reflection.trim()) sections.push(`Méditation :\n${entry.reflection}`);
+
   return {
     summary: `MÉDITONS ENSEMBLE · ${entry.reference} — ${entry.title}`,
-    description: `« ${entry.verse} »\n\nRéflexion :\n${entry.reflection}\n\nPrière :\n${entry.prayer}${linkLine}`,
+    description: `${sections.join('\n\n')}${linkLine}`,
     start: {
       dateTime: `${entry.date}T${safeTime}:00`,
       timeZone: tz,
@@ -118,7 +122,7 @@ export function buildDailySeriesEventBody(
   return {
     summary: 'MÉDITONS ENSEMBLE — Verset biblique du jour',
     description:
-      'Votre rendez-vous quotidien 2027 :\n• Janvier–mars : Psaumes 1 à 31\n• Avril (1er–30) : Psaumes 32 à 150\n• Mai–septembre : Épîtres de Paul\n• Octobre : Livre des Proverbes (1 verset/jour)\n• Novembre–décembre : Vie, miracles et naissance de Jésus' +
+      'Votre rendez-vous quotidien 2027 :\n• 1er janv. – 30 avr. : Psaumes 32 à 150 (1 ou plusieurs versets choisis par jour)\n• Mai–septembre : Épîtres de Paul\n• Octobre : Livre des Proverbes (1 verset/jour)\n• Novembre–décembre : Vie, miracles et naissance de Jésus' +
       linkLine,
     start: {
       dateTime: `${startDateISO}T${safeTime}:00`,

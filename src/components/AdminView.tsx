@@ -48,6 +48,7 @@ interface AdminViewProps {
   adminNotes: AdminNote[];
   accessToken: string | null;
   defaultReminderTime: string;
+  initialDate?: string;
   onRefreshAdminData: () => Promise<void>;
   onRefreshPublicData: () => Promise<void>;
   onPreviewPublic: () => void;
@@ -89,14 +90,18 @@ export function AdminView({
   adminNotes,
   accessToken,
   defaultReminderTime,
+  initialDate,
   onRefreshAdminData,
   onRefreshPublicData,
   onPreviewPublic,
   onRequestGoogleAuth,
 }: AdminViewProps) {
   const [activeTab, setActiveTab] = useState<AdminTab>('editor');
-  const [selectedDate, setSelectedDate] = useState(baseEntries[0]?.date || '2027-01-01');
-  const [monthFilter, setMonthFilter] = useState<number>(1);
+  const [selectedDate, setSelectedDate] = useState(initialDate || baseEntries[0]?.date || '2027-01-01');
+  const [monthFilter, setMonthFilter] = useState<number>(() => {
+    const match = initialDate ? baseEntries.find((e) => e.date === initialDate) : undefined;
+    return match ? match.month : 1;
+  });
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -484,10 +489,10 @@ export function AdminView({
               className="mt-2 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
             >
               {[
-                'Janvier',
-                'Février',
-                'Mars',
-                'Avril (Psaumes 32–150)',
+                'Janvier (Psaumes 32–62)',
+                'Février (Psaumes 63–90)',
+                'Mars (Psaumes 91–121)',
+                'Avril (Psaumes 122–150)',
                 'Mai (Paul)',
                 'Juin (Paul)',
                 'Juillet (Paul)',
@@ -506,7 +511,7 @@ export function AdminView({
             <div className="mt-4 max-h-[540px] space-y-1.5 overflow-y-auto pr-1">
               {monthEntries.map((entry) => {
                 const active = entry.date === selectedDate;
-                const isPub = Boolean(publishedOverrides[entry.date]);
+                const isPub = Boolean(publishedOverrides[entry.date]?.reflection?.trim());
                 const hasDraft = drafts[entry.date]?.status === 'draft';
                 return (
                   <button
@@ -531,7 +536,9 @@ export function AdminView({
                         <span className="text-amber-300">Brouillon</span>
                       ) : isPub ? (
                         <span className="text-emerald-300">Publié</span>
-                      ) : null}
+                      ) : (
+                        <span className="text-white/35">À rédiger</span>
+                      )}
                     </span>
                   </button>
                 );
@@ -595,30 +602,44 @@ export function AdminView({
             </div>
 
             <div className="mt-4">
-              <label htmlFor="adm-verse" className="text-xs font-semibold text-white/75">
-                Verset biblique
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="adm-verse" className="text-xs font-semibold text-white/75">
+                  Verset(s) choisi(s) par l’administrateur (1 ou plusieurs versets)
+                </label>
+                <div className="flex items-center gap-3">
+                  <span className="text-[11px] text-white/45 tabular-nums">
+                    {verse.length} / {BLUEPRINT_LIMITS.verseMax}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVerse((prev) => {
+                        const base = prev.trimEnd();
+                        const addition = base.length > 0 ? '\n' : '';
+                        if (base.length + addition.length >= BLUEPRINT_LIMITS.verseMax) return prev;
+                        return base + addition;
+                      });
+                      const el = document.getElementById('adm-verse');
+                      if (el) el.focus();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-medium text-emerald-200 transition hover:bg-emerald-500/20 cursor-pointer"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Ajouter un verset
+                  </button>
+                </div>
+              </div>
+              <p className="mt-1 text-[11px] text-white/45">
+                Placez chaque verset sur une nouvelle ligne et indiquez toutes les références choisies (ex. : Psaume 32:1, 8 ou Psaume 37:4-5).
+              </p>
               <textarea
                 id="adm-verse"
-                rows={3}
+                rows={4}
                 maxLength={BLUEPRINT_LIMITS.verseMax}
                 value={verse}
                 onChange={(e) => setVerse(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed focus:border-emerald-400 focus:outline-none"
-              />
-            </div>
-
-            <div className="mt-4">
-              <label htmlFor="adm-reflection" className="text-xs font-semibold text-white/75">
-                Méditation / réflexion
-              </label>
-              <textarea
-                id="adm-reflection"
-                rows={4}
-                maxLength={BLUEPRINT_LIMITS.reflectionMax}
-                value={reflection}
-                onChange={(e) => setReflection(e.target.value)}
-                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed focus:border-emerald-400 focus:outline-none"
+                placeholder="Premier verset choisi…&#10;Deuxième verset (optionnel)…"
+                className="mt-2 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed placeholder:text-white/30 focus:border-emerald-400 focus:outline-none"
               />
             </div>
 
@@ -633,6 +654,33 @@ export function AdminView({
                 value={prayer}
                 onChange={(e) => setPrayer(e.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-500/[0.04] p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="adm-reflection"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-emerald-200"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  <span>Méditation de l’administrateur (après le verset et la prière)</span>
+                </label>
+                <span className="text-[11px] text-white/45 tabular-nums">
+                  {reflection.length} / {BLUEPRINT_LIMITS.reflectionMax}
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] text-white/50">
+                Seul votre compte administrateur peut rédiger et publier ce texte. Tant qu’il reste vide, les utilisateurs verront le verset et la prière sans méditation.
+              </p>
+              <textarea
+                id="adm-reflection"
+                rows={5}
+                maxLength={BLUEPRINT_LIMITS.reflectionMax}
+                value={reflection}
+                onChange={(e) => setReflection(e.target.value)}
+                placeholder="Rédigez vous-même la méditation qui s’affichera après le verset et la prière…"
+                className="mt-2 w-full rounded-xl border border-emerald-300/25 bg-[#0b0f11] px-3.5 py-2.5 text-sm text-white leading-relaxed placeholder:text-white/30 focus:border-emerald-400 focus:outline-none"
               />
             </div>
 

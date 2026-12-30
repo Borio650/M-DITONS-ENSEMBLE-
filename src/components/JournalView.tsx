@@ -11,12 +11,18 @@ interface JournalViewProps {
 }
 
 const SECTION_LIST: SectionId[] = [
-  'psaumes_hiver',
-  'psaumes_avril',
+  'psaumes_32_150',
   'epitres_paul',
   'proverbes',
   'nouveau_testament',
 ];
+
+const SECTION_PERIODS: Record<SectionId, string> = {
+  psaumes_32_150: '1er janv. – 30 avr. · 1 ou plusieurs versets choisis par jour',
+  epitres_paul: '1er mai – 30 sept. · Romains à Philémon',
+  proverbes: '1er – 31 oct. · Chapitres 1 à 31',
+  nouveau_testament: '1er nov. – 31 déc. · Miracles et naissance de Jésus',
+};
 
 export function JournalView({
   entries = MEDITATIONS_2027,
@@ -91,8 +97,11 @@ export function JournalView({
             const pct = items.length > 0 ? Math.round((done / items.length) * 100) : 0;
             return (
               <div key={sec} className="p-4 sm:px-6 sm:py-5">
-                <div className="flex items-center justify-between gap-4 text-sm">
-                  <span className="font-medium text-white">{SECTION_LABELS[sec]}</span>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
+                  <div>
+                    <span className="font-medium text-white">{SECTION_LABELS[sec]}</span>
+                    <span className="ml-2 text-xs text-white/45">{SECTION_PERIODS[sec]}</span>
+                  </div>
                   <span className="text-white/65 tabular-nums">
                     {done} / {items.length} jours ({pct}%)
                   </span>

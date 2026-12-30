@@ -25,24 +25,27 @@ test('2027 plan has exactly 365 unique consecutive days from Jan 1 to Dec 31', (
     assert.ok(item.title.length > 0, `Empty title on ${item.date}`);
     assert.ok(item.reference.length > 0, `Empty reference on ${item.date}`);
     assert.ok(item.verse.length > 10, `Short/empty verse on ${item.date}`);
-    assert.ok(item.reflection.length > 20, `Short/empty reflection on ${item.date}`);
+    assert.equal(item.reflection, '', `Expected empty default reflection on ${item.date}`);
     assert.ok(item.prayer.length > 10, `Short/empty prayer on ${item.date}`);
   }
 });
 
-test('April 1–30 covers every single Psalm from 32 to 150 with zero gaps or duplicates', () => {
-  const april = getMeditationsByMonth(4);
-  assert.equal(april.length, 30);
+test('Jan 1–Apr 30 (120 days) covers every single Psalm from 32 to 150 with zero gaps', () => {
+  const janApr = getMeditationsBySection('psaumes_32_150');
+  assert.equal(janApr.length, 120);
+  assert.equal(janApr[0].date, '2027-01-01');
+  assert.equal(janApr[janApr.length - 1].date, '2027-04-30');
 
-  const covered: number[] = [];
-  for (const entry of april) {
-    assert.equal(entry.section, 'psaumes_avril');
-    assert.ok(entry.psalmRange && entry.psalmRange.length >= 3);
-    covered.push(...entry.psalmRange);
+  const coveredSet = new Set<number>();
+  for (const entry of janApr) {
+    assert.ok(entry.psalmRange && entry.psalmRange.length >= 1);
+    for (const p of entry.psalmRange) {
+      coveredSet.add(p);
+    }
   }
 
   const expected = Array.from({ length: 150 - 32 + 1 }, (_, i) => 32 + i);
-  assert.deepEqual(covered, expected);
+  assert.deepEqual(Array.from(coveredSet).sort((a, b) => a - b), expected);
 });
 
 test('May through September are 153 days exclusively from Paul epistles', () => {
@@ -91,8 +94,8 @@ test('Streak calculation handles consecutive days, duplicates, and gaps', () => 
 });
 
 test('Filter finds entries accurately by search term, section, and saved state', () => {
-  const res = filterMeditations(MEDITATIONS_2027, { query: 'Psaume 23' });
-  assert.ok(res.some((r) => r.reference.startsWith('Psaume 23')));
+  const res = filterMeditations(MEDITATIONS_2027, { query: 'Psaume 91' });
+  assert.ok(res.some((r) => r.reference.startsWith('Psaume 91')));
 
   const savedSet = new Set(['2027-04-01', '2027-10-03']);
   const saved = filterMeditations(MEDITATIONS_2027, {

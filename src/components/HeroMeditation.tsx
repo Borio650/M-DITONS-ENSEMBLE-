@@ -87,7 +87,7 @@ export function HeroMeditation({
               <span>{entry.readMinutes} min de méditation</span>
             </div>
 
-            <blockquote className="mt-4 max-w-2xl text-[15px] leading-relaxed text-white/80 italic sm:text-base">
+            <blockquote className="mt-4 max-w-2xl whitespace-pre-line text-[15px] leading-relaxed text-white/80 italic sm:text-base">
               « {shortVerse} »
             </blockquote>
 

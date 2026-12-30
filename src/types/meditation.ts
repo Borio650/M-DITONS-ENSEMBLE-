@@ -1,6 +1,5 @@
 export type SectionId =
-  | 'psaumes_hiver'
-  | 'psaumes_avril'
+  | 'psaumes_32_150'
   | 'epitres_paul'
   | 'proverbes'
   | 'nouveau_testament';

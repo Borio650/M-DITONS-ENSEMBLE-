@@ -24,6 +24,7 @@ interface MeditationReaderModalProps {
   hasPrev: boolean;
   hasNext: boolean;
   isSignedIn: boolean;
+  isAdmin?: boolean;
   reminderTime: string;
   onClose: () => void;
   onPrev: () => void;
@@ -32,6 +33,7 @@ interface MeditationReaderModalProps {
   onToggleSave: (date: string) => void;
   onSaveNote: (date: string, text: string) => void;
   onPushToCalendar: (entry: MeditationEntry) => Promise<string>;
+  onEditInAdmin?: (date: string) => void;
 }
 
 export function MeditationReaderModal({
@@ -43,6 +45,7 @@ export function MeditationReaderModal({
   hasPrev,
   hasNext,
   isSignedIn,
+  isAdmin = false,
   reminderTime,
   onClose,
   onPrev,
@@ -51,6 +54,7 @@ export function MeditationReaderModal({
   onToggleSave,
   onSaveNote,
   onPushToCalendar,
+  onEditInAdmin,
 }: MeditationReaderModalProps) {
   const [draftNote, setDraftNote] = useState(note);
   const [noteSavedFeedback, setNoteSavedFeedback] = useState(false);
@@ -97,7 +101,10 @@ export function MeditationReaderModal({
       setIsSpeaking(false);
       return;
     }
-    const text = `${entry.title}. ${entry.reference}. ${entry.verse}. Méditation : ${entry.reflection}. Prière : ${entry.prayer}`;
+    const parts = [entry.title, entry.reference, entry.verse];
+    if (entry.prayer.trim()) parts.push(`Prière : ${entry.prayer}`);
+    if (entry.reflection.trim()) parts.push(`Méditation : ${entry.reflection}`);
+    const text = parts.join('. ');
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'fr-FR';
     utterance.rate = 0.94;
@@ -108,7 +115,14 @@ export function MeditationReaderModal({
   };
 
   const handleCopy = async () => {
-    const shareText = `${entry.title} — ${entry.reference} (${entry.displayDate})\n\n« ${entry.verse} »\n\nPrière : ${entry.prayer}\n\n— MÉDITONS ENSEMBLE`;
+    const blocks = [
+      `${entry.title} — ${entry.reference} (${entry.displayDate})`,
+      `« ${entry.verse} »`,
+    ];
+    if (entry.prayer.trim()) blocks.push(`Prière : ${entry.prayer}`);
+    if (entry.reflection.trim()) blocks.push(`Méditation : ${entry.reflection}`);
+    blocks.push('— MÉDITONS ENSEMBLE');
+    const shareText = blocks.join('\n\n');
     try {
       await navigator.clipboard.writeText(shareText);
       setCopiedFeedback(true);
@@ -265,32 +279,26 @@ export function MeditationReaderModal({
 
         {/* Scrollable reading body */}
         <div className="flex-1 overflow-y-auto px-5 py-6 sm:px-8 sm:py-8">
-          {/* April Psalm reading range summary when present */}
+          {/* Psalm reading range summary when present */}
           {entry.psalmRange && entry.psalmRange.length > 0 && (
             <div className="mb-6 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.07] px-4 py-3 text-sm text-emerald-100">
-              <span className="font-semibold">Lecture complète du jour : </span>
-              Psaumes {entry.psalmRange.join(', ')} ({entry.psalmRange.length} psaumes du parcours d’avril 32 à 150).
+              <span className="font-semibold">Parcours 1er janvier – 30 avril : </span>
+              {entry.psalmRange.length === 1
+                ? `Psaume ${entry.psalmRange[0]} (saison Psaumes 32 à 150 · verset(s) choisi(s) pour ce jour).`
+                : `Psaumes ${entry.psalmRange.join(', ')} (${entry.psalmRange.length} psaumes du parcours 32 à 150).`}
             </div>
           )}
 
           {/* Scripture quote */}
           <section aria-label="Verset biblique">
-            <h3 className="text-xs font-medium tracking-[0.06em] text-white/50">Verset du jour</h3>
-            <blockquote className="mt-2.5 text-xl leading-relaxed text-white italic sm:text-[22px]">
+            <h3 className="text-xs font-medium tracking-[0.06em] text-white/50">
+              {entry.verse.includes('\n') ? 'Versets du jour' : 'Verset du jour'}
+            </h3>
+            <blockquote className="mt-2.5 whitespace-pre-line text-xl leading-relaxed text-white italic sm:text-[22px]">
               « {entry.verse} »
             </blockquote>
             <p className="mt-2 text-xs text-white/55">
               {entry.reference} · {entry.testament} · Tradition Louis Segond
-            </p>
-          </section>
-
-          <hr className="my-7 border-white/[0.08]" />
-
-          {/* Reflection */}
-          <section aria-label="Méditation">
-            <h3 className="text-xs font-medium tracking-[0.06em] text-white/50">Méditation</h3>
-            <p className="mt-2.5 max-w-prose text-[15px] leading-[1.78] text-white/85 sm:text-base">
-              {entry.reflection}
             </p>
           </section>
 
@@ -301,21 +309,67 @@ export function MeditationReaderModal({
             <h3 className="text-xs font-medium tracking-[0.06em] text-emerald-300/90">
               Prière du matin
             </h3>
-            <p className="mt-2.5 max-w-prose rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-[15px] leading-[1.75] text-white/90 italic sm:text-base">
-              {entry.prayer}
-            </p>
+            {entry.prayer.trim() ? (
+              <p className="mt-2.5 max-w-prose whitespace-pre-line rounded-2xl border border-white/[0.08] bg-white/[0.03] px-5 py-4 text-[15px] leading-[1.75] text-white/90 italic sm:text-base">
+                {entry.prayer}
+              </p>
+            ) : (
+              <p className="mt-2.5 max-w-prose rounded-2xl border border-dashed border-white/[0.1] bg-white/[0.02] px-5 py-4 text-sm text-white/45">
+                La prière de ce jour sera publiée prochainement par l’administrateur.
+              </p>
+            )}
           </section>
 
           <hr className="my-7 border-white/[0.08]" />
 
-          {/* Personal journal note */}
-          <section aria-label="Ma note personnelle">
+          {/* Admin-only Meditation (strictly after verse and prayer) */}
+          <section aria-label="Méditation de l’administrateur">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-medium tracking-[0.06em] text-white/50">
+                Méditation
+              </h3>
+              {isAdmin && onEditInAdmin && (
+                <button
+                  type="button"
+                  onClick={() => onEditInAdmin(entry.date)}
+                  className="text-xs font-medium text-emerald-300 underline-offset-4 hover:underline cursor-pointer"
+                >
+                  {entry.reflection.trim() ? 'Modifier la méditation (Admin)' : 'Rédiger la méditation (Admin)'}
+                </button>
+              )}
+            </div>
+
+            {entry.reflection.trim() ? (
+              <>
+                <p className="mt-2.5 max-w-prose whitespace-pre-line text-[15px] leading-[1.78] text-white/85 sm:text-base">
+                  {entry.reflection}
+                </p>
+                <p className="mt-2 text-xs text-white/45">
+                  Méditation rédigée et publiée par l’administrateur.
+                </p>
+              </>
+            ) : (
+              <div className="mt-2.5 rounded-2xl border border-dashed border-white/[0.12] bg-white/[0.02] px-5 py-4">
+                <p className="text-sm text-white/60">
+                  Aucune méditation publiée pour ce jour pour le moment.
+                </p>
+                <p className="mt-1 text-xs text-white/40">
+                  Seul l’administrateur peut rédiger et publier la méditation après le verset et la prière.
+                </p>
+              </div>
+            )}
+          </section>
+
+          <hr className="my-7 border-white/[0.08]" />
+
+          {/* Personal journal note (strictly private to each reader) */}
+          <section aria-label="Mes notes personnelles privées">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="journal-note-input"
                 className="text-xs font-medium tracking-[0.06em] text-white/50"
               >
-                Ma note personnelle
+                Mes notes personnelles (privées)
               </label>
               {noteSavedFeedback && (
                 <span className="text-xs font-medium text-emerald-300">Note enregistrée</span>
@@ -326,14 +380,14 @@ export function MeditationReaderModal({
               rows={4}
               value={draftNote}
               onChange={(e) => setDraftNote(e.target.value)}
-              placeholder="Écrivez une pensée, une prière ou une gratitude inspirée par ce texte…"
+              placeholder="Écrivez une pensée personnelle pour vous-même (ne modifie pas la méditation publique)…"
               className="mt-2.5 w-full resize-y rounded-2xl border border-white/[0.12] bg-[#141a1d] px-4 py-3 text-sm leading-relaxed text-white placeholder:text-white/35 focus:border-emerald-400/70 focus:outline-none"
             />
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="text-xs text-white/45">
                 {isSignedIn
-                  ? 'Note strictement privée, synchronisée sur votre compte Google.'
-                  : 'Conservé sur cet appareil, accessible hors ligne.'}
+                  ? 'Visible uniquement par vous, synchronisée sur votre compte Google.'
+                  : 'Visible uniquement sur cet appareil, accessible hors ligne.'}
               </span>
               <button
                 type="button"
